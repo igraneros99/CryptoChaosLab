@@ -1,0 +1,26 @@
+# CryptoChaosLab — Technical Specification (1:1 HA & Chaos Architecture)
+
+## 1. Topology (Provisioned via OpenTofu in `infra/`)
+All containers run on isolated Docker network `chaos-net` with strict CPU/RAM cgroup limits:
+- **Load Balancer (`haproxy`):** Port `8000` -> round-robin across `api-1` and `api-2`. Active health checks every 2s on `GET /health/ready` (`fall 2 rise 2`). Admin stats on `:8404`.
+- **API Nodes (`api-1`, `api-2`):** FastAPI (Python 3.12), non-root user, exposing `/metrics` (Prometheus), `/health/live`, `/health/ready`, and `/v1/*`.
+- **Async Worker (`worker-1`):** Consumes settlement jobs from Redis Sentinel master, processes blockchain confirmation simulations, writes ledger entries.
+- **Database (`postgres` + `pgbouncer`):** PostgreSQL 16 behind PgBouncer (transaction pooling) to test connection exhaustion.
+- **HA Cache/Queue (`redis-master`, `redis-replica-1`, `redis-sentinel-1..3`):** Redis Sentinel cluster (`mymaster`, quorum 2) for automatic failover under Red Button kill.
+- **Chaos Proxy (`toxiproxy`):** Admin API on `:8474`. Sits between API/Worker and Postgres/Redis to inject latency, jitter, bandwidth limits, and TCP resets.
+- **Observability (`prometheus`, `grafana`):** Prometheus on `:9090` scraping APIs, HAProxy, and Postgres; Grafana on `:3000` with provisioned JSON dashboards.
+
+## 2. Double-Entry Crypto Ledger Domain (`app/`)
+- **Tables:**
+  - `accounts`: `id (UUID)`, `owner_id`, `asset (BTC|ETH|USDT)`, `account_type (USER|HOT_WALLET|FEE_POOL)`, `balance DECIMAL(36,18) CHECK (balance >= 0)`, `version INT`.
+  - `journal_transactions`: `id (UUID)`, `idempotency_key VARCHAR UNIQUE`, `tx_type (DEPOSIT|WITHDRAWAL|SWAP)`, `status (PENDING|SETTLED|FAILED)`, `created_at`.
+  - `ledger_entries`: `id (UUID)`, `tx_id (FK)`, `account_id (FK)`, `amount DECIMAL(36,18)` (positive = credit, negative = debit).
+- **Hard Invariant:** For every `SETTLED` transaction, `SUM(amount) == 0`. Global sum across all accounts for any asset MUST equal `0`.
+- **Concurrency & SecOps Controls:**
+  - Row-level locking (`SELECT ... FOR UPDATE`) ordered by `account_id` to prevent deadlocks and TOCTOU double-spending.
+  - JWT auth enforcing ownership (`owner_id == token.sub`) to block BOLA/IDOR.
+
+## 3. SLO Gates (Asserted via Prometheus)
+- Availability during single-node kill (`api-1` or `redis-master`): `>= 99.5%` (`5xx < 0.5%`).
+- `p99` API latency under baseline load (100 VUs): `< 150ms`; under chaos injection: `< 400ms`.
+- Accounting drift post-chaos: `0` wei/satoshi.
