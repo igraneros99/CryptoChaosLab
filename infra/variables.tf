@@ -1,0 +1,15 @@
+variable "chaos_net_name" { default = "chaos-net" }
+variable "postgres_memory" { default = 536870912 }   # 512 MiB
+variable "postgres_cpu_shares" { default = 512 }
+variable "pgbouncer_memory" { default = 134217728 }   # 128 MiB
+variable "pgbouncer_cpu_shares" { default = 256 }
+variable "redis_master_memory" { default = 268435456 } # 256 MiB
+variable "redis_master_cpu_shares" { default = 256 }
+variable "redis_replica_memory" { default = 268435456 }
+variable "redis_replica_cpu_shares" { default = 256 }
+variable "redis_sentinel_memory" { default = 67108864 } # 64 MiB each
+variable "redis_sentinel_cpu_shares" { default = 128 }
+variable "toxiproxy_memory" { default = 134217728 }
+variable "toxiproxy_cpu_shares" { default = 256 }
+variable "prometheus_memory" { default = 536870912 }
+variable "prometheus_cpu_shares" { default = 512 }
