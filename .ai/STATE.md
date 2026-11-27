@@ -1,8 +1,8 @@
 # Current Project State
-- **Phase:** Phase 0 — In Progress (T1 done)
+- **Phase:** Phase 0 — In Progress (T1, T2 done)
 - **Active Branch:** main (no feature branch yet)
-- **Status:** T1 complete — `infra/` OpenTofu config created (`main.tf`, `variables.tf`, `outputs.tf`) deploying chaos-net, Postgres 16, PgBouncer, Redis Master + Replica + 3 Sentinels, Toxiproxy, Prometheus. `make tofu-check` exits 0. `app/` not yet implemented.
-- **Deployed Architecture & Ports:** (pending `make up`) chaos-net; postgres 5432; pgbouncer ; toxiproxy admin :8474; prometheus :9090 (spec). HAProxy/Grafana/api/worker pending T3.
-- **Verified Working Endpoints & Commands:** `make tofu-check` (tofu init + validate) → exit 0.
-- **Last Passing/Failing Test Results:** No tests yet; `make test-unit` pending T2.
-- **Immediate Next Task:** T2 — Implement FastAPI Double-Entry Crypto Ledger in `app/` (Dockerfile, models.py, ledger.py, main.py) with /health/live, /health/ready, /metrics, idempotency keys, FOR UPDATE locking. Validate with `make test-unit`.
+- **Status:** T2 complete — FastAPI Double-Entry Crypto Ledger in `app/` (Dockerfile, models.py, ledger.py, main.py) with `/health/live`, `/health/ready`, `/metrics`, idempotency keys, and `FOR UPDATE` locking. `make test-unit` exits 0. `infra/` OpenTofu config from T1 remains validated (`make tofu-check` exit 0).
+- **Deployed Architecture & Ports:** (pending `make up`) chaos-net; postgres 5432; pgbouncer; toxiproxy admin :8474; prometheus :9090 (spec). HAProxy/Grafana/api/worker pending T3.
+- **Verified Working Endpoints & Commands:** `make test-unit` (pytest tests/unit) → exit 0, 6 passed. `make tofu-check` → exit 0. Endpoints not yet deployed (stack pending T3).
+- **Last Passing/Failing Test Results:** `make test-unit` — 6 passed in 0.20s (2026-11-27). No other tests yet.
+- **Immediate Next Task:** T3 — Add `api-1`, `api-2`, `worker-1`, `haproxy`, and `grafana` to `infra/` OpenTofu config. Deploy full stack with `make up` and verify healthchecks.

@@ -1,0 +1,158 @@
+import os
+import uuid
+from decimal import Decimal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, text, select
+from sqlalchemy.orm import Session, sessionmaker
+from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
+from fastapi.responses import Response
+
+import app.ledger as ledger
+from app.models import Base, Account, JournalTransaction, TxType
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+Base.metadata.create_all(engine)
+TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+REQUEST_COUNT = Counter("api_requests_total", "Total requests", ["method", "path", "status"])
+ERROR_COUNT = Counter("api_errors_total", "Total errors", ["type"])
+
+
+def get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app = FastAPI(title="Crypto Ledger API")
+
+
+class AccountIn(BaseModel):
+    owner_id: str
+    asset: str = "BTC"
+    account_type: str = "USER"
+    balance: Decimal = Decimal("0")
+
+
+class AccountOut(BaseModel):
+    id: uuid.UUID
+    owner_id: str
+    asset: str
+    account_type: str
+    balance: Decimal
+    version: int
+
+
+class TxnIn(BaseModel):
+    tx_type: str = "DEPOSIT"
+    account_id: uuid.UUID
+    to_account_id: uuid.UUID | None = None
+    amount: Decimal = Field(gt=0)
+    fee_amount: Decimal | None = None
+
+
+class TxnOut(BaseModel):
+    id: uuid.UUID
+    idempotency_key: str
+    tx_type: str
+    status: str
+    created_at: str
+
+
+def _acct_out(a: Account) -> AccountOut:
+    return AccountOut(
+        id=a.id, owner_id=a.owner_id, asset=a.asset.value,
+        account_type=a.account_type.value, balance=a.balance, version=a.version,
+    )
+
+
+def _txn_out(t: JournalTransaction) -> TxnOut:
+    return TxnOut(
+        id=t.id, idempotency_key=t.idempotency_key, tx_type=t.tx_type.value,
+        status=t.status.value, created_at=t.created_at.isoformat() if t.created_at else "",
+    )
+
+
+@app.get("/health/live")
+def live():
+    return {"status": "alive"}
+
+
+@app.get("/health/ready")
+def ready(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"status": "ready"}
+
+
+@app.get("/metrics")
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+@app.post("/v1/accounts", status_code=201)
+def create_account(payload: AccountIn, db: Session = Depends(get_db)):
+    try:
+        asset = payload.asset.upper()
+        acct = Account(owner_id=payload.owner_id, asset=asset, account_type=payload.account_type.upper(),
+                       balance=Decimal(payload.balance), version=0)
+        db.add(acct)
+        db.commit()
+        db.refresh(acct)
+        return _acct_out(acct)
+    except Exception as e:
+        ERROR_COUNT.labels(type="create_account").inc()
+        raise HTTPException(400, str(e))
+
+
+@app.post("/v1/transactions")
+def create_transaction(
+    payload: TxnIn,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+):
+    tx_type = payload.tx_type.upper()
+    try:
+        if tx_type == "DEPOSIT":
+            txn = ledger.deposit(db, idempotency_key, payload.account_id, payload.amount)
+        elif tx_type == "WITHDRAWAL":
+            txn = ledger.withdraw(db, idempotency_key, payload.account_id, payload.amount)
+        elif tx_type == "SWAP":
+            if not payload.to_account_id:
+                raise ledger.LedgerError("to_account_id required for SWAP")
+            txn = ledger.swap(
+                db, idempotency_key, payload.account_id, payload.to_account_id,
+                payload.amount, payload.fee_amount,
+            )
+        else:
+            raise ledger.LedgerError(f"unknown tx_type {tx_type}")
+        return _txn_out(txn)
+    except ledger.InsufficientFunds as e:
+        ERROR_COUNT.labels(type="insufficient_funds").inc()
+        raise HTTPException(409, str(e))
+    except ledger.InvariantViolation as e:
+        ERROR_COUNT.labels(type="invariant").inc()
+        raise HTTPException(500, str(e))
+    except ledger.LedgerError as e:
+        ERROR_COUNT.labels(type="ledger_error").inc()
+        raise HTTPException(400, str(e))
+
+
+@app.get("/v1/accounts/{account_id}")
+def get_account(account_id: uuid.UUID, db: Session = Depends(get_db)):
+    acct = db.get(Account, account_id)
+    if not acct:
+        raise HTTPException(404, "account not found")
+    return _acct_out(acct)
+
+
+@app.get("/v1/transactions/{tx_id}")
+def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db)):
+    txn = db.get(JournalTransaction, tx_id)
+    if not txn:
+        raise HTTPException(404, "transaction not found")
+    return _txn_out(txn)

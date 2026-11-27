@@ -1,0 +1,88 @@
+import enum
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    CheckConstraint, Column, DateTime, Enum, ForeignKey, Index, Integer,
+    Numeric, String, Text, Uuid,
+)
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import DeclarativeBase, relationship
+
+UUIDType = Uuid().with_variant(PGUUID(as_uuid=True), "postgresql")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+class Asset(str, enum.Enum):
+    BTC = "BTC"
+    ETH = "ETH"
+    USDT = "USDT"
+
+
+class AccountType(str, enum.Enum):
+    USER = "USER"
+    HOT_WALLET = "HOT_WALLET"
+    FEE_POOL = "FEE_POOL"
+
+
+class TxType(str, enum.Enum):
+    DEPOSIT = "DEPOSIT"
+    WITHDRAWAL = "WITHDRAWAL"
+    SWAP = "SWAP"
+
+
+class TxStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    SETTLED = "SETTLED"
+    FAILED = "FAILED"
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    __table_args__ = (
+        CheckConstraint("balance >= 0", name="ck_accounts_balance_nonneg"),
+        Index("ix_accounts_owner_asset", "owner_id", "asset"),
+    )
+
+    id = Column(UUIDType, primary_key=True, default=uuid.uuid4)
+    owner_id = Column(String(255), nullable=False)
+    asset = Column(Enum(Asset, native_enum=False), nullable=False)
+    account_type = Column(Enum(AccountType, native_enum=False), nullable=False)
+    balance = Column(Numeric(36, 18), nullable=False, default=0)
+    version = Column(Integer, nullable=False, default=0)
+
+    entries = relationship("LedgerEntry", back_populates="account")
+
+
+class JournalTransaction(Base):
+    __tablename__ = "journal_transactions"
+    __table_args__ = (
+        Index("ix_journal_transactions_idempotency_key", "idempotency_key", unique=True),
+    )
+
+    id = Column(UUIDType, primary_key=True, default=uuid.uuid4)
+    idempotency_key = Column(String(255), nullable=False, unique=True)
+    tx_type = Column(Enum(TxType, native_enum=False), nullable=False)
+    status = Column(Enum(TxStatus, native_enum=False), nullable=False, default=TxStatus.PENDING)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    entries = relationship("LedgerEntry", back_populates="transaction", cascade="all, delete-orphan")
+
+
+class LedgerEntry(Base):
+    __tablename__ = "ledger_entries"
+
+    id = Column(UUIDType, primary_key=True, default=uuid.uuid4)
+    tx_id = Column(UUIDType, ForeignKey("journal_transactions.id"), nullable=False, index=True)
+    account_id = Column(UUIDType, ForeignKey("accounts.id"), nullable=False, index=True)
+    amount = Column(Numeric(36, 18), nullable=False)
+
+    transaction = relationship("JournalTransaction", back_populates="entries")
+    account = relationship("Account", back_populates="entries")
