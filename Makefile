@@ -10,10 +10,10 @@ down:
 	cd infra && tofu destroy -auto-approve
 
 test-unit:
-	.venv/bin/pytest tests/unit -q --tb=short
+	PYTHONPATH=. .venv/bin/pytest tests/unit -q --tb=short
 
 test-all:
-	.venv/bin/pytest tests/ -q --tb=short
+	PYTHONPATH=. .venv/bin/pytest tests/ -q --tb=short
 
 chaos-suite:
 	bash chaos/run_chaos.sh
