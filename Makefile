@@ -5,6 +5,7 @@ tofu-check:
 
 up:
 	cd infra && tofu init && tofu apply -auto-approve
+	bash scripts/setup_toxiproxy.sh
 
 down:
 	cd infra && tofu destroy -auto-approve
@@ -22,4 +23,4 @@ prom-check:
 	bash .opencode/skills/prom-audit/check_slos.sh
 
 ci-pipeline:
-	$(MAKE) up && $(MAKE) test-all && $(MAKE) chaos-suite && $(MAKE) prom-check && $(MAKE) down
+	bash scripts/ci_pipeline.sh
