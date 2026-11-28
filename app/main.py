@@ -52,6 +52,14 @@ def get_db():
 app = FastAPI(title="Crypto Ledger API")
 
 
+@app.middleware("http")
+async def count_requests(request, call_next):
+    response = await call_next(request)
+    REQUEST_COUNT.labels(method=request.method, path=request.url.path, status=response.status_code).inc()
+    return response
+
+
+
 class AccountIn(BaseModel):
     owner_id: str
     asset: str = "BTC"

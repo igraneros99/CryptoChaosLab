@@ -141,6 +141,11 @@ resource "docker_container" "toxiproxy" {
 resource "docker_container" "prometheus" {
   name  = "prometheus"
   image = "prom/prometheus:v2.54.1"
+  volumes {
+    host_path      = abspath("${path.module}/prometheus/prometheus.yml")
+    container_path = "/etc/prometheus/prometheus.yml"
+    read_only      = true
+  }
   memory     = var.prometheus_memory
   cpu_shares = var.prometheus_cpu_shares
   ports {
@@ -162,7 +167,7 @@ resource "docker_container" "api_1" {
   name  = "api-1"
   image = docker_image.api.name
   env = [
-    "DATABASE_URL=postgresql+psycopg://ledger:ledger@pgbouncer:5432/ledger",
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
     "REDIS_URL=redis://redis-master:6379/0",
   ]
   memory     = var.api_memory
@@ -182,7 +187,7 @@ resource "docker_container" "api_2" {
   name  = "api-2"
   image = docker_image.api.name
   env = [
-    "DATABASE_URL=postgresql+psycopg://ledger:ledger@pgbouncer:5432/ledger",
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
     "REDIS_URL=redis://redis-master:6379/0",
   ]
   memory     = var.api_memory
@@ -203,7 +208,7 @@ resource "docker_container" "worker_1" {
   image = docker_image.api.name
   entrypoint = ["python", "-m", "app.worker"]
   env = [
-    "DATABASE_URL=postgresql+psycopg://ledger:ledger@pgbouncer:5432/ledger",
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
     "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
     "SETTLEMENT_QUEUE=settlement_jobs",
   ]

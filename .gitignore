@@ -2,3 +2,4 @@
 infra/.terraform/
 infra/*.tfstate*
 infra/.terraform.lock.hcl
+chaos/out/
