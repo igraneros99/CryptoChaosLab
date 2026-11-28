@@ -84,28 +84,46 @@ resource "docker_container" "redis_replica" {
 resource "docker_container" "redis_sentinel_1" {
   name  = "redis-sentinel-1"
   image = "redis:7"
-  command = ["redis-server", "--sentinel", "yes", "--sentinel-monitor", "mymaster", "redis-master", "6379", "2", "--sentinel-down-after-milliseconds", "5000"]
+  entrypoint = ["sh", "-c"]
+  command = [
+    "printf 'port 6379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+  ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
-  networks_advanced { name = docker_network.chaos_net.name }
+  networks_advanced {
+    name = docker_network.chaos_net.name
+  }
+  depends_on = [docker_container.redis_master, docker_container.redis_replica_1]
 }
 
 resource "docker_container" "redis_sentinel_2" {
   name  = "redis-sentinel-2"
   image = "redis:7"
-  command = ["redis-server", "--sentinel", "yes", "--sentinel-monitor", "mymaster", "redis-master", "6379", "2"]
+  entrypoint = ["sh", "-c"]
+  command = [
+    "printf 'port 6379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+  ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
-  networks_advanced { name = docker_network.chaos_net.name }
+  networks_advanced {
+    name = docker_network.chaos_net.name
+  }
+  depends_on = [docker_container.redis_master, docker_container.redis_replica_1]
 }
 
 resource "docker_container" "redis_sentinel_3" {
   name  = "redis-sentinel-3"
   image = "redis:7"
-  command = ["redis-server", "--sentinel", "yes", "--sentinel-monitor", "mymaster", "redis-master", "6379", "2"]
+  entrypoint = ["sh", "-c"]
+  command = [
+    "printf 'port 6379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+  ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
-  networks_advanced { name = docker_network.chaos_net.name }
+  networks_advanced {
+    name = docker_network.chaos_net.name
+  }
+  depends_on = [docker_container.redis_master, docker_container.redis_replica_1]
 }
 
 resource "docker_container" "toxiproxy" {
