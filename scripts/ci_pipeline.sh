@@ -30,6 +30,9 @@ make test-all
 echo "=== [3/7] make chaos-suite ==="
 make chaos-suite
 
+echo "=== [3b/7] make test-ui-smoke (Playwright UI smoke + Allure) ==="
+make test-ui-smoke
+
 echo "=== [4/7] security scans (trivy fs + gitleaks) ==="
 .opencode/bin/trivy fs --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 . --skip-dirs .git,.venv,infra/.terraform,.opencode 2>&1 | tail -20
 .opencode/bin/gitleaks git --redact --exit-code 1 --log-level warn 2>&1 | tail -20

@@ -1,4 +1,4 @@
-.PHONY: tofu-check test-ui-allure up down test-unit test-all chaos-suite prom-check ci-pipeline
+.PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline
 
 tofu-check:
 	cd infra && tofu init -backend=false && tofu validate
@@ -27,3 +27,6 @@ ci-pipeline:
 
 test-ui-allure:
 	PYTHONPATH=. .venv/bin/pytest tests/ui -q --tb=short --alluredir=allure-results
+
+test-ui-smoke:
+	PYTHONPATH=. .venv/bin/pytest tests/ui -m smoke -q --tb=short --alluredir=allure-results

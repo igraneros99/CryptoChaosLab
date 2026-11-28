@@ -34,6 +34,9 @@ python3 chaos/chaos_controller.py kill-redis
 python3 chaos/chaos_controller.py start-redis
 wait $K6_PID
 
+echo '=== Phase 4b: Playwright UI smoke suite (make test-ui-smoke) ==='
+make test-ui-smoke
+
 echo '=== Phase 5: SLO assertions ==='
 bash chaos/check_slos.sh
 

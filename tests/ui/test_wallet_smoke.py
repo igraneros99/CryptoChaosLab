@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 BASE_URL = os.getenv("UI_BASE_URL", "http://localhost:8000")
 
 
+@pytest.mark.smoke
 @allure.feature("Wallet UI")
 @allure.story("Smoke")
 def test_wallet_home_page_loads():
@@ -22,6 +23,7 @@ def test_wallet_home_page_loads():
         browser.close()
 
 
+@pytest.mark.smoke
 @allure.feature("Wallet UI")
 @allure.story("Smoke")
 def test_alice_workspace_creates_account_and_deposits():

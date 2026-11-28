@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 BASE_URL = os.getenv("UI_BASE_URL", "http://localhost:8000")
 
 
+@pytest.mark.regression
 @allure.feature("Wallet UI")
 @allure.story("Regression")
 def test_full_flow_deposit_withdraw_swap_overdraft():
@@ -55,6 +56,7 @@ def test_full_flow_deposit_withdraw_swap_overdraft():
         browser.close()
 
 
+@pytest.mark.regression
 @allure.feature("Wallet UI")
 @allure.story("Regression")
 def test_haproxy_and_grafana_health():

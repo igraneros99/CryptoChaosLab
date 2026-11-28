@@ -1,5 +1,20 @@
+# Python
 .venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OpenTofu
 infra/.terraform/
-infra/*.tfstate*
+infra/terraform.tfstate*
 infra/.terraform.lock.hcl
+
+# Chaos outputs
 chaos/out/
+
+# Allure artifacts
+allure-results/
+allure-report/
+
+# Scratch
+ledger.db

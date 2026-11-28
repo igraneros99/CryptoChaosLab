@@ -34,10 +34,17 @@ if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
     engine = create_engine(DATABASE_URL, pool_size=20, max_overflow=30, pool_pre_ping=True)
-try:
-    Base.metadata.create_all(engine)
-except Exception:
-    pass  # another node created tables concurrently
+import logging
+import time
+for _attempt in range(30):
+    try:
+        Base.metadata.create_all(engine)
+        break
+    except Exception as exc:
+        logging.getLogger(__name__).warning("create_all attempt %d failed: %s", _attempt + 1, exc)
+        time.sleep(2)
+else:
+    logging.getLogger(__name__).warning("create_all: skipping (DB not reachable yet)")
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 REQUEST_COUNT = Counter("api_requests_total", "Total requests", ["method", "path", "status"])
