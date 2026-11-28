@@ -28,3 +28,11 @@ All containers run on isolated Docker network `chaos-net` with strict CPU/RAM cg
 ## Agent Autonomy Rules
 - **Upstream Fix Rule:** If a verification gate fails due to a bug or misconfiguration in files created by an earlier task (`infra/`, `app/`, `Makefile`), fix those upstream files directly instead of spawning ad-hoc Docker containers or workarounds.
 - **Clean State Rule:** Never leave unnamed/ad-hoc `docker run` containers behind; all services must be managed via `infra/` OpenTofu.
+
+## Agent Autonomy Rules
+- **Upstream Fix Rule:** If a verification gate fails due to a bug or misconfiguration in files created by an earlier task (`infra/`, `app/`, `Makefile`), fix those upstream files directly instead of spawning ad-hoc Docker containers or workarounds.
+- **Clean State Rule:** Never leave unnamed/ad-hoc `docker run` containers behind; all services must be managed via `infra/` OpenTofu.
+
+## Agent Autonomy Rules
+- **Upstream Fix Rule:** If a verification gate fails due to a bug or misconfiguration in files created by an earlier task (`infra/`, `app/`, `Makefile`), fix those upstream files directly instead of spawning ad-hoc Docker containers or workarounds.
+- **Clean State Rule:** Never leave unnamed/ad-hoc `docker run` containers behind; all services must be managed via `infra/` OpenTofu.
