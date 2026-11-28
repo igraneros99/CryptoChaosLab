@@ -24,3 +24,7 @@ All containers run on isolated Docker network `chaos-net` with strict CPU/RAM cg
 - Availability during single-node kill (`api-1` or `redis-master`): `>= 99.5%` (`5xx < 0.5%`).
 - `p99` API latency under baseline load (100 VUs): `< 150ms`; under chaos injection: `< 400ms`.
 - Accounting drift post-chaos: `0` wei/satoshi.
+
+## Agent Autonomy Rules
+- **Upstream Fix Rule:** If a verification gate fails due to a bug or misconfiguration in files created by an earlier task (`infra/`, `app/`, `Makefile`), fix those upstream files directly instead of spawning ad-hoc Docker containers or workarounds.
+- **Clean State Rule:** Never leave unnamed/ad-hoc `docker run` containers behind; all services must be managed via `infra/` OpenTofu.
