@@ -2,7 +2,7 @@
 set -u
 
 MAX_ITERATIONS=${1:-10}
-TASK_TIMEOUT="15m"
+TASK_TIMEOUT="30m"
 REPORT_FILE=".ai/MORNING_REPORT.md"
 
 cd ~/CryptoChaosLab || exit 1
