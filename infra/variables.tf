@@ -21,3 +21,6 @@ variable "haproxy_memory" { default = 134217728 }
 variable "haproxy_cpu_shares" { default = 256 }
 variable "grafana_memory" { default = 536870912 }
 variable "grafana_cpu_shares" { default = 256 }
+
+variable "allure_memory" { default = 134217728 }  # 128 MiB
+variable "allure_cpu_shares" { default = 128 }

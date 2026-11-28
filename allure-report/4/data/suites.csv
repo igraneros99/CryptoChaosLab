@@ -1,0 +1,5 @@
+"DESCRIPTION","DURATION IN MS","NAME","PARENT SUITE","START TIME","STATUS","STOP TIME","SUB SUITE","SUITE","TEST CLASS","TEST METHOD"
+"","1198","test_full_flow_deposit_withdraw_swap_overdraft","tests.ui","2026-11-28","passed","2026-11-28","","test_wallet_regression","",""
+"","20","test_haproxy_and_grafana_health","tests.ui","2026-11-28","passed","2026-11-28","","test_wallet_regression","",""
+"","885","test_alice_workspace_creates_account_and_deposits","tests.ui","2026-11-28","broken","2026-11-28","","test_wallet_smoke","",""
+"","683","test_wallet_home_page_loads","tests.ui","2026-11-28","passed","2026-11-28","","test_wallet_smoke","",""

@@ -196,3 +196,13 @@ def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: s
     if owners and owner_id not in owners:
         raise HTTPException(403, "forbidden")
     return _txn_out(txn)
+
+from fastapi.responses import HTMLResponse as _HTMLResponse
+from app.ui import router as ui_router, render_page as _render_page
+
+app.include_router(ui_router)
+
+
+@app.get("/", response_class=_HTMLResponse)
+def wallet_home():
+    return _HTMLResponse(_render_page())

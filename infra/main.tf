@@ -160,7 +160,7 @@ resource "docker_image" "api" {
     context = ".."
     dockerfile = "app/Dockerfile"
   }
-  name = "crypto-ledger-api:${sha256(join("", [filesha256("${path.module}/../app/main.py"), filesha256("${path.module}/../app/worker.py"), filesha256("${path.module}/../app/requirements.txt")]))}"
+  name = "crypto-ledger-api:${sha256(join("", [filesha256("${path.module}/../app/main.py"), filesha256("${path.module}/../app/ui.py"), filesha256("${path.module}/../app/worker.py"), filesha256("${path.module}/../app/models.py"), filesha256("${path.module}/../app/ledger.py"), filesha256("${path.module}/../app/requirements.txt")]))}"
 }
 
 resource "docker_container" "api_1" {
@@ -273,4 +273,28 @@ resource "docker_container" "grafana" {
     retries = 10
     start_period = "30s"
   }
+}
+
+resource "docker_container" "allure" {
+  name  = "allure"
+  image = "frankescobar/allure-docker-service:latest"
+  env = [
+    "CHECK_RESULTS_EVERY_SECONDS=3",
+    "KEEP_HISTORY=1",
+  ]
+  memory     = var.allure_memory
+  cpu_shares = var.allure_cpu_shares
+  ports {
+    internal = 5050
+    external = 5050
+  }
+  volumes {
+    host_path      = abspath("${path.module}/../allure-results")
+    container_path = "/app/allure-results"
+  }
+  volumes {
+    host_path      = abspath("${path.module}/../allure-report")
+    container_path = "/app/default-reports"
+  }
+  networks_advanced { name = docker_network.chaos_net.name }
 }

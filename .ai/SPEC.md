@@ -36,3 +36,12 @@ All containers run on isolated Docker network `chaos-net` with strict CPU/RAM cg
 ## Agent Autonomy Rules
 - **Upstream Fix Rule:** If a verification gate fails due to a bug or misconfiguration in files created by an earlier task (`infra/`, `app/`, `Makefile`), fix those upstream files directly instead of spawning ad-hoc Docker containers or workarounds.
 - **Clean State Rule:** Never leave unnamed/ad-hoc `docker run` containers behind; all services must be managed via `infra/` OpenTofu.
+
+## Phase 2 Extension: Wallet Web UI, Allure Docker & Final Polish (T7–T8)
+- **Wallet Web UI (`app/ui.py`):** Serve a dark-themed single-page crypto ledger wallet at `GET /` using FastAPI `HTMLResponse` + HTMX (`hx-get`, `hx-post`, `hx-target`, `hx-swap`), backed by real ACID endpoints (`POST /ui/accounts`, `POST /ui/transactions` for `DEPOSIT`/`WITHDRAWAL`, `POST /ui/swap` for atomic swaps, and live journal table). Do NOT introduce Node/npm/React build steps.
+- **Allure Reporting Container (`infra/main.tf`):** Provision `frankescobar/allure-docker-service` as container `allure` on `chaos-net` exposing port `5050:5050`, mounting host `allure-results` (`/app/allure-results`) and `allure-report` (`/app/default-reports`), with `CHECK_RESULTS_EVERY_SECONDS=3` and `KEEP_HISTORY=1`.
+- **Playwright UI Smoke & Regression Suite (`tests/ui/`):** Mark tests with `@pytest.mark.smoke` and `@pytest.mark.regression`, decorated with `@allure.feature` / `@allure.story` / `@allure.step`.
+  - `smoke`: Wallet home page loads (`GET /`), loads owner workspace (`alice`), creates an asset account, and executes a deposit.
+  - `regression`: Full deposit -> withdrawal -> atomic swap between two accounts -> overdraft rejection banner -> idempotency / journal table verification -> HAProxy (`:8404`) & Grafana (`:3000`) health check.
+- **Chaos & CI Integration:** `make chaos-suite` and `make ci-pipeline` must execute the Playwright UI smoke suite (`pytest -m smoke --alluredir=allure-results`) against the live cluster and keep `allure-results` populated.
+- **Repo Hygiene & Docs:** Clean temporary/obsolete scratch files, configure `.gitignore` (`allure-results/`, `allure-report/`, `chaos/out/*.json`, `infra/.terraform/`, `infra/terraform.tfstate*`, `.venv/`, `__pycache__/`), and write a comprehensive `README.md` with architecture diagram, Makefile commands, UI/Grafana/Allure URLs, and verified SLO benchmark results.
