@@ -1,8 +1,25 @@
 import os
 import uuid
+import jwt
 from decimal import Decimal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-only-secret-change-me")
+JWT_ALGORITHM = "HS256"
+
+
+def get_current_user(authorization: str | None = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "missing bearer token")
+    try:
+        payload = jwt.decode(authorization[len("Bearer "):], JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        sub = payload.get("sub")
+        if not sub:
+            raise ValueError("no sub")
+        return sub
+    except jwt.PyJWTError:
+        raise HTTPException(401, "invalid token")
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -98,7 +115,9 @@ def metrics():
 
 
 @app.post("/v1/accounts", status_code=201)
-def create_account(payload: AccountIn, db: Session = Depends(get_db)):
+def create_account(payload: AccountIn, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user)):
+    if payload.owner_id != owner_id:
+        raise HTTPException(403, "owner_id mismatch with token")
     try:
         asset = payload.asset.upper()
         acct = Account(owner_id=payload.owner_id, asset=asset, account_type=payload.account_type.upper(),
@@ -107,6 +126,8 @@ def create_account(payload: AccountIn, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(acct)
         return _acct_out(acct)
+    except HTTPException:
+        raise
     except Exception as e:
         ERROR_COUNT.labels(type="create_account").inc()
         raise HTTPException(400, str(e))
@@ -146,16 +167,21 @@ def create_transaction(
 
 
 @app.get("/v1/accounts/{account_id}")
-def get_account(account_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user)):
     acct = db.get(Account, account_id)
     if not acct:
         raise HTTPException(404, "account not found")
+    if acct.owner_id != owner_id:
+        raise HTTPException(403, "forbidden")
     return _acct_out(acct)
 
 
 @app.get("/v1/transactions/{tx_id}")
-def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user)):
     txn = db.get(JournalTransaction, tx_id)
     if not txn:
         raise HTTPException(404, "transaction not found")
+    owners = {e.account.owner_id for e in txn.entries if e.account and e.account.account_type.value != "FEE_POOL"}
+    if owners and owner_id not in owners:
+        raise HTTPException(403, "forbidden")
     return _txn_out(txn)
