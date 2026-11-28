@@ -14,7 +14,10 @@ from app.models import Base, Account, JournalTransaction, TxType
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
-Base.metadata.create_all(engine)
+try:
+    Base.metadata.create_all(engine)
+except Exception:
+    pass  # another node created tables concurrently
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 REQUEST_COUNT = Counter("api_requests_total", "Total requests", ["method", "path", "status"])

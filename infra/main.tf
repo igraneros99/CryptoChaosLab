@@ -38,7 +38,7 @@ resource "docker_container" "postgres" {
 
 resource "docker_container" "pgbouncer" {
   name  = "pgbouncer"
-  image = "edoburu/pgbouncer:1.21.0"
+  image = "edoburu/pgbouncer:latest"
   env = [
     "DB_HOST=postgres",
     "DB_PORT=5432",
@@ -86,14 +86,14 @@ resource "docker_container" "redis_sentinel_1" {
   image = "redis:7"
   entrypoint = ["sh", "-c"]
   command = [
-    "printf 'port 6379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
   ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
   networks_advanced {
     name = docker_network.chaos_net.name
   }
-  depends_on = [docker_container.redis_master, docker_container.redis_replica_1]
+  depends_on = [docker_container.redis_master, docker_container.redis_replica]
 }
 
 resource "docker_container" "redis_sentinel_2" {
@@ -101,14 +101,14 @@ resource "docker_container" "redis_sentinel_2" {
   image = "redis:7"
   entrypoint = ["sh", "-c"]
   command = [
-    "printf 'port 6379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
   ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
   networks_advanced {
     name = docker_network.chaos_net.name
   }
-  depends_on = [docker_container.redis_master, docker_container.redis_replica_1]
+  depends_on = [docker_container.redis_master, docker_container.redis_replica]
 }
 
 resource "docker_container" "redis_sentinel_3" {
@@ -116,14 +116,14 @@ resource "docker_container" "redis_sentinel_3" {
   image = "redis:7"
   entrypoint = ["sh", "-c"]
   command = [
-    "printf 'port 6379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
   ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
   networks_advanced {
     name = docker_network.chaos_net.name
   }
-  depends_on = [docker_container.redis_master, docker_container.redis_replica_1]
+  depends_on = [docker_container.redis_master, docker_container.redis_replica]
 }
 
 resource "docker_container" "toxiproxy" {
@@ -148,4 +148,123 @@ resource "docker_container" "prometheus" {
     external = 9090
   }
   networks_advanced { name = docker_network.chaos_net.name }
+}
+
+resource "docker_image" "api" {
+  build {
+    context = ".."
+    dockerfile = "app/Dockerfile"
+  }
+  name = "crypto-ledger-api:${sha256(join("", [filesha256("${path.module}/../app/main.py"), filesha256("${path.module}/../app/worker.py"), filesha256("${path.module}/../app/requirements.txt")]))}"
+}
+
+resource "docker_container" "api_1" {
+  name  = "api-1"
+  image = docker_image.api.name
+  env = [
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@pgbouncer:5432/ledger",
+    "REDIS_URL=redis://redis-master:6379/0",
+  ]
+  memory     = var.api_memory
+  cpu_shares = var.api_cpu_shares
+  networks_advanced { name = docker_network.chaos_net.name }
+  depends_on = [docker_container.pgbouncer, docker_container.redis_master]
+  healthcheck {
+    test = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')\""]
+    interval = "5s"
+    timeout = "5s"
+    retries = 5
+    start_period = "15s"
+  }
+}
+
+resource "docker_container" "api_2" {
+  name  = "api-2"
+  image = docker_image.api.name
+  env = [
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@pgbouncer:5432/ledger",
+    "REDIS_URL=redis://redis-master:6379/0",
+  ]
+  memory     = var.api_memory
+  cpu_shares = var.api_cpu_shares
+  networks_advanced { name = docker_network.chaos_net.name }
+  depends_on = [docker_container.pgbouncer, docker_container.redis_master]
+  healthcheck {
+    test = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')\""]
+    interval = "5s"
+    timeout = "5s"
+    retries = 5
+    start_period = "15s"
+  }
+}
+
+resource "docker_container" "worker_1" {
+  name  = "worker-1"
+  image = docker_image.api.name
+  entrypoint = ["python", "-m", "app.worker"]
+  env = [
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@pgbouncer:5432/ledger",
+    "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
+    "SETTLEMENT_QUEUE=settlement_jobs",
+  ]
+  memory     = var.worker_memory
+  cpu_shares = var.worker_cpu_shares
+  networks_advanced { name = docker_network.chaos_net.name }
+  depends_on = [docker_container.pgbouncer, docker_container.redis_master]
+}
+
+resource "docker_container" "haproxy" {
+  name  = "haproxy"
+  image = "haproxy:2.9"
+  env = ["HAPROXY_ADMIN_PASSWORD=admin"]
+  memory = var.haproxy_memory
+  cpu_shares = var.haproxy_cpu_shares
+  ports {
+    internal = 8000
+    external = 8000
+  }
+  ports {
+    internal = 8404
+    external = 8404
+  }
+  volumes {
+    host_path   = abspath("${path.module}/haproxy.cfg")
+    container_path = "/usr/local/etc/haproxy/haproxy.cfg"
+    read_only = true
+  }
+  networks_advanced { name = docker_network.chaos_net.name }
+  depends_on = [docker_container.api_1, docker_container.api_2]
+}
+
+resource "docker_container" "grafana" {
+  name  = "grafana"
+  image = "grafana/grafana:10.4.2"
+  env = [
+    "GF_SECURITY_ADMIN_PASSWORD=admin",
+    "GF_AUTH_ANONYMOUS_ENABLED=true",
+  ]
+  memory = var.grafana_memory
+  cpu_shares = var.grafana_cpu_shares
+  ports {
+    internal = 3000
+    external = 3000
+  }
+  volumes {
+    host_path   = abspath("${path.module}/grafana")
+    container_path = "/etc/grafana/provisioning"
+    read_only = true
+  }
+  volumes {
+    host_path   = abspath("${path.module}/grafana/dashboards")
+    container_path = "/var/lib/grafana/dashboards"
+    read_only = true
+  }
+  networks_advanced { name = docker_network.chaos_net.name }
+  healthcheck {
+    test = ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || curl -sf http://localhost:3000/api/health"]
+    interval = "10s"
+    timeout = "5s"
+    retries = 10
+    start_period = "30s"
+  }
 }
