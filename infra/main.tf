@@ -247,6 +247,7 @@ resource "docker_container" "grafana" {
   env = [
     "GF_SECURITY_ADMIN_PASSWORD=admin",
     "GF_AUTH_ANONYMOUS_ENABLED=true",
+    "GF_AUTH_ANONYMOUS_ORG_ROLE=Admin",
   ]
   memory = var.grafana_memory
   cpu_shares = var.grafana_cpu_shares
@@ -255,7 +256,7 @@ resource "docker_container" "grafana" {
     external = 3000
   }
   volumes {
-    host_path   = abspath("${path.module}/grafana")
+    host_path   = abspath("${path.module}/grafana/provisioning")
     container_path = "/etc/grafana/provisioning"
     read_only = true
   }

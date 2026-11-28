@@ -1,61 +1,75 @@
-import threading
+import os
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+import httpx
+import jwt
+import pytest
 
-from app.models import Base, Account, Asset, AccountType
-from app import ledger
+BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
+JWT_SECRET = "dev-only-secret-change-me"
 
 
-def test_50_threads_concurrent_withdraw_double_spend(tmp_path):
-    db_file = tmp_path / "race.db"
-    engine = create_engine(f"sqlite:///{db_file}",
-                           connect_args={"check_same_thread": False, "timeout": 30},
-                           pool_size=10)
-    Base.metadata.create_all(engine)
-    SessionLocal = sessionmaker(bind=engine)
-    with SessionLocal() as s:
-        pool = Account(id=uuid4(), owner_id="system", asset=Asset.BTC,
-                       account_type=AccountType.FEE_POOL, balance=Decimal("1000"), version=0)
-        acct = Account(id=uuid4(), owner_id="alice", asset=Asset.BTC,
-                       account_type=AccountType.USER, balance=Decimal("10"), version=0)
-        s.add_all([pool, acct])
-        s.commit()
-        acct_id = acct.id
+def _stack_up() -> bool:
+    try:
+        with urllib.request.urlopen(f"{BASE_URL}/health/ready", timeout=3) as r:
+            return r.status == 200
+    except Exception:
+        return False
 
-    results = []
-    lock = threading.Lock()
 
-    def worker(i):
-        s = SessionLocal()
-        try:
-            ledger.withdraw(s, f"race-{i}", acct_id, Decimal("1"))
-            outcome = "settled"
-        except ledger.InsufficientFunds:
-            outcome = "rejected"
-        except Exception as e:
-            outcome = f"error:{e}"
-        finally:
-            s.close()
-        with lock:
-            results.append(outcome)
+def _tok(sub: str) -> str:
+    return jwt.encode({"sub": sub}, JWT_SECRET, algorithm="HS256")
 
-    threads = [threading.Thread(target=worker, args=(i,)) for i in range(50)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=60)
 
-    settled = [r for r in results if r == "settled"]
-    rejected = [r for r in results if r == "rejected"]
-    errors = [r for r in results if r not in ("settled", "rejected")]
+@pytest.mark.skipif(not _stack_up(), reason="Live HAProxy/Postgres stack not running")
+def test_50_threads_concurrent_withdraw_double_spend_e2e():
+    """Fires 50 concurrent HTTP withdrawals against HAProxy -> api-1/api-2 -> PgBouncer -> Postgres 16."""
+    owner = f"race-user-{uuid4().hex[:8]}"
+    with httpx.Client(base_url=BASE_URL, timeout=15.0) as client:
+        # Ensure system FEE_POOL exists for BTC
+        client.post(
+            "/v1/accounts",
+            json={"owner_id": "system", "asset": "BTC", "account_type": "FEE_POOL", "balance": "10000"},
+            headers={"Authorization": f"Bearer {_tok('system')}"},
+        )
+        res = client.post(
+            "/v1/accounts",
+            json={"owner_id": owner, "asset": "BTC", "account_type": "USER", "balance": "10"},
+            headers={"Authorization": f"Bearer {_tok(owner)}"},
+        )
+        assert res.status_code == 201, res.text
+        acct_id = res.json()["id"]
 
-    assert len(settled) == 10, f"expected 10 settled, got {len(settled)} (errors: {errors})"
-    assert len(rejected) == 40
-    with SessionLocal() as s:
-        from sqlalchemy import select
-        final = s.execute(select(Account).where(Account.id == acct_id)).scalar_one()
-        assert final.balance == Decimal("0")
+    def attempt_withdraw(i: int) -> str:
+        with httpx.Client(base_url=BASE_URL, timeout=15.0) as c:
+            r = c.post(
+                "/v1/transactions",
+                json={"tx_type": "WITHDRAWAL", "account_id": acct_id, "amount": "1"},
+                headers={"Idempotency-Key": f"e2e-race-{acct_id}-{i}"},
+            )
+            if r.status_code == 200:
+                return "settled"
+            if r.status_code == 409:
+                return "rejected"
+            return f"unexpected:{r.status_code}:{r.text}"
+
+    with ThreadPoolExecutor(max_workers=50) as pool:
+        outcomes = list(pool.map(attempt_withdraw, range(50)))
+
+    settled = [o for o in outcomes if o == "settled"]
+    rejected = [o for o in outcomes if o == "rejected"]
+    unexpected = [o for o in outcomes if o not in ("settled", "rejected")]
+
+    assert len(settled) == 10, f"Expected 10 settled, got {len(settled)}; unexpected={unexpected}"
+    assert len(rejected) == 40, f"Expected 40 rejected, got {len(rejected)}; unexpected={unexpected}"
+
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        final = client.get(
+            f"/v1/accounts/{acct_id}",
+            headers={"Authorization": f"Bearer {_tok(owner)}"},
+        )
+        assert final.status_code == 200
+        assert Decimal(str(final.json()["balance"])) == Decimal("0")

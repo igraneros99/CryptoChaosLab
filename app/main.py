@@ -30,7 +30,10 @@ import app.ledger as ledger
 from app.models import Base, Account, JournalTransaction, TxType
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    engine = create_engine(DATABASE_URL, pool_size=20, max_overflow=30, pool_pre_ping=True)
 try:
     Base.metadata.create_all(engine)
 except Exception:

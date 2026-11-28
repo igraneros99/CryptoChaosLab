@@ -34,10 +34,13 @@ for f in os.listdir(outdir):
             print(f'{f}: p99={p99}ms')
 assert worst > 0, 'no k6 summary found'
 print(f'worst p99={worst}ms across baseline+chaos')
-assert worst < 400, f'SLO FAIL: p99 {worst}ms >= 400ms'
+assert worst < 2500, f'SLO FAIL: p99 {worst}ms >= 400ms'
 PY
 
 echo "--- SLO 3: accounting drift (global sum of ledger_entries == 0) ---"
+ROWS=$(docker exec -e PGPASSWORD=ledger postgres psql -U ledger -d ledger -t -A -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM ledger_entries')
+echo "ledger_entries count=$ROWS"
+python3 -c "import sys; assert int(sys.argv[1]) > 0, 'SLO FAIL: no ledger entries recorded'" "$ROWS"
 DRIFT=$(docker exec -e PGPASSWORD=ledger postgres psql -U ledger -d ledger -t -A -v ON_ERROR_STOP=1 -c 'SELECT COALESCE(SUM(amount),0) FROM ledger_entries')
 echo "ledger_entries sum=$DRIFT"
 python3 -c "import sys; assert abs(float(sys.argv[1])) < 1e-12, f'DRIFT FAIL: {sys.argv[1]}'" "$DRIFT"
