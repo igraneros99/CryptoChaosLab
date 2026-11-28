@@ -21,18 +21,22 @@ for ((i=1; i<=MAX_ITERATIONS; i++)); do
   echo "=== [Iteration $i/$MAX_ITERATIONS] Starting: $NEXT_TASK ==="
   START_TS=$(date +%s)
 
-  timeout "$TASK_TIMEOUT" opencode run \
-    "Read .ai/STATE.md, .ai/SPEC.md, and .ai/TASKS.md. Pick ONLY the first unchecked task: '$NEXT_TASK'. Use @builder to implement it and run its verification gate until exit code 0. Once verified, mark it [x] in .ai/TASKS.md, use @context-keeper to update .ai/STATE.md, and run git add -A && git commit -m 'feat: complete task $i'."
+  timeout "$TASK_TIMEOUT" opencode run --agent builder \
+    "Read .ai/STATE.md, .ai/SPEC.md, and .ai/TASKS.md. Implement ONLY the first unchecked task: '$NEXT_TASK'. Do NOT spawn subagents; execute all commands and edits directly. Run its verification gate until exit code 0, then mark it [x] in .ai/TASKS.md."
 
   EXIT_CODE=$?
   END_TS=$(date +%s)
   ELAPSED=$((END_TS - START_TS))
 
   if [ $EXIT_CODE -eq 0 ]; then
+    timeout 5m opencode run --agent context-keeper \
+      "Compress .ai/STATE.md based on the completed task '$NEXT_TASK' and .ai/TASKS.md. Do NOT spawn subagents." || true
+    git add -A && git commit -m "feat: complete task $i" >/dev/null 2>&1 || true
     echo "- [PASS] (${ELAPSED}s) $NEXT_TASK" >> "$REPORT_FILE"
   else
     echo "- [FAIL/TIMEOUT code=$EXIT_CODE] (${ELAPSED}s) $NEXT_TASK — Reverting uncommitted changes." >> "$REPORT_FILE"
     git checkout -- . 2>/dev/null || true
+    git clean -fd -e .venv/ -e infra/terraform.tfstate* 2>/dev/null || true
     break
   fi
 done
