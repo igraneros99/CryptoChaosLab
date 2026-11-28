@@ -20,6 +20,7 @@ resource "docker_container" "postgres" {
     "POSTGRES_DB=ledger",
     "POSTGRES_USER=ledger",
     "POSTGRES_PASSWORD=ledger",
+    "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=scram-sha-256",
   ]
   memory     = var.postgres_memory
   cpu_shares = var.postgres_cpu_shares
@@ -47,6 +48,7 @@ resource "docker_container" "pgbouncer" {
     "POOL_MODE=transaction",
     "MAX_CLIENT_CONN=200",
     "DEFAULT_POOL_SIZE=50",
+    "AUTH_TYPE=scram-sha-256",
   ]
   memory     = var.pgbouncer_memory
   cpu_shares = var.pgbouncer_cpu_shares
