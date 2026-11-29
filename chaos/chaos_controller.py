@@ -62,7 +62,10 @@ def failover_wait(seconds=60):
     while time.time() < deadline:
         try:
             out = subprocess.check_output(['docker', 'exec', 'redis-sentinel-1', 'redis-cli', '-p', '26379', 'SENTINEL', 'master', 'mymaster'], text=True, timeout=10)
-            if 'redis-master' not in out:  # replica promoted
+            import re as _re
+            quoted = _re.findall(r'"([^"]+)"', out)
+            new_master = quoted[1] if len(quoted) >= 2 else None
+            if new_master and new_master != 'redis-master':
                 print('[chaos] sentinel reports new master:', out.strip()[:120])
                 return True
         except Exception as e:

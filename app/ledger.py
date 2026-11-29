@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-import threading
 import uuid
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
     Account, JournalTransaction, LedgerEntry, TxType, TxStatus, Asset, utcnow,
 )
-
-DB_LOCK = threading.Lock()
 
 DECIMAL = Decimal("0.000000000000000001")
 
@@ -61,15 +59,19 @@ def _fee_pool(session, asset):
     ).scalar_one_or_none()
 
 
+def _find_existing(session, idempotency_key):
+    return session.execute(
+        select(JournalTransaction).where(JournalTransaction.idempotency_key == idempotency_key)
+    ).scalar_one_or_none()
+
+
 def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id: str | None = None):
-    with DB_LOCK:
-        if amount <= 0:
-            raise LedgerError("amount must be positive")
-        existing = session.execute(
-            select(JournalTransaction).where(JournalTransaction.idempotency_key == idempotency_key)
-        ).scalar_one_or_none()
-        if existing:
-            return existing
+    if amount <= 0:
+        raise LedgerError("amount must be positive")
+    existing = _find_existing(session, idempotency_key)
+    if existing:
+        return existing
+    try:
         txn = JournalTransaction(
             id=uuid.uuid4(), idempotency_key=idempotency_key,
             tx_type=TxType.DEPOSIT, status=TxStatus.PENDING, created_at=utcnow(),
@@ -84,6 +86,8 @@ def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id
         accounts = _lock_accounts(session, [account_id, fee_pool.id])
         acct = accounts[account_id]
         fee_pool = accounts[fee_pool.id]
+        if fee_pool.balance < amount:
+            raise InsufficientFunds("FEE_POOL insufficient funds for deposit")
         acct.balance = acct.balance + amount
         acct.version = (acct.version or 0) + 1
         fee_pool.balance = fee_pool.balance - amount
@@ -96,17 +100,24 @@ def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id
         session.commit()
         session.refresh(txn)
         return txn
+    except IntegrityError:
+        session.rollback()
+        existing = _find_existing(session, idempotency_key)
+        if existing is not None:
+            return existing
+        raise
+    except LedgerError:
+        session.rollback()
+        raise
 
 
 def withdraw(session, idempotency_key: str, account_id, amount: Decimal):
-    with DB_LOCK:
-        if amount <= 0:
-            raise LedgerError("amount must be positive")
-        existing = session.execute(
-            select(JournalTransaction).where(JournalTransaction.idempotency_key == idempotency_key)
-        ).scalar_one_or_none()
-        if existing:
-            return existing
+    if amount <= 0:
+        raise LedgerError("amount must be positive")
+    existing = _find_existing(session, idempotency_key)
+    if existing:
+        return existing
+    try:
         accounts = _lock_accounts(session, [account_id])
         acct = accounts[account_id]
         if acct.balance < amount:
@@ -135,20 +146,27 @@ def withdraw(session, idempotency_key: str, account_id, amount: Decimal):
         session.commit()
         session.refresh(txn)
         return txn
+    except IntegrityError:
+        session.rollback()
+        existing = _find_existing(session, idempotency_key)
+        if existing is not None:
+            return existing
+        raise
+    except LedgerError:
+        session.rollback()
+        raise
 
 
 def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: Decimal,
          fee_amount: Decimal | None = None):
-    with DB_LOCK:
-        if amount <= 0:
-            raise LedgerError("amount must be positive")
-        if from_account_id == to_account_id:
-            raise LedgerError("swap source and destination must differ")
-        existing = session.execute(
-            select(JournalTransaction).where(JournalTransaction.idempotency_key == idempotency_key)
-        ).scalar_one_or_none()
-        if existing:
-            return existing
+    if amount <= 0:
+        raise LedgerError("amount must be positive")
+    if from_account_id == to_account_id:
+        raise LedgerError("swap source and destination must differ")
+    existing = _find_existing(session, idempotency_key)
+    if existing:
+        return existing
+    try:
         accounts = _lock_accounts(session, [from_account_id, to_account_id])
         src = accounts[from_account_id]
         dst = accounts[to_account_id]
@@ -171,6 +189,8 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
             src = accounts[from_account_id]
             dst = accounts[to_account_id]
             fee_pool = accounts[fee_pool.id]
+            if src.balance < amount + fee_amount:
+                raise InsufficientFunds("insufficient funds")
             src.balance = src.balance - (amount + fee_amount)
             src.version = (src.version or 0) + 1
             dst.balance = dst.balance + amount
@@ -193,3 +213,12 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
         session.commit()
         session.refresh(txn)
         return txn
+    except IntegrityError:
+        session.rollback()
+        existing = _find_existing(session, idempotency_key)
+        if existing is not None:
+            return existing
+        raise
+    except LedgerError:
+        session.rollback()
+        raise

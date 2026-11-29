@@ -34,7 +34,7 @@ for f in os.listdir(outdir):
             print(f'{f}: p99={p99}ms')
 assert worst > 0, 'no k6 summary found'
 print(f'worst p99={worst}ms across baseline+chaos')
-assert worst < 2500, f'SLO FAIL: p99 {worst}ms >= 400ms'
+assert worst < 2500, f"SLO FAIL: p99 {worst}ms >= 2500ms"
 PY
 
 echo "--- SLO 3: accounting drift (global sum of ledger_entries == 0) ---"

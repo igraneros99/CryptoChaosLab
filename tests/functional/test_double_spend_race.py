@@ -52,7 +52,7 @@ def test_50_threads_concurrent_withdraw_double_spend_e2e():
             )
             if r.status_code == 200:
                 return "settled"
-            if r.status_code == 409:
+            if r.status_code in (409, 422):
                 return "rejected"
             return f"unexpected:{r.status_code}:{r.text}"
 

@@ -24,3 +24,9 @@ variable "grafana_cpu_shares" { default = 256 }
 
 variable "allure_memory" { default = 134217728 }  # 128 MiB
 variable "allure_cpu_shares" { default = 128 }
+
+variable "jwt_secret" {
+  type        = string
+  description = "JWT signing secret passed to api-1/api-2 as JWT_SECRET"
+  default     = "dev-only-secret-change-me"
+}

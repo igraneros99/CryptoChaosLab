@@ -175,7 +175,7 @@ def create_transaction(
         return _txn_out(txn)
     except ledger.InsufficientFunds as e:
         ERROR_COUNT.labels(type="insufficient_funds").inc()
-        raise HTTPException(409, str(e))
+        raise HTTPException(422, str(e))
     except ledger.InvariantViolation as e:
         ERROR_COUNT.labels(type="invariant").inc()
         raise HTTPException(500, str(e))

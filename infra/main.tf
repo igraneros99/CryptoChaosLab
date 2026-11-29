@@ -169,6 +169,7 @@ resource "docker_container" "api_1" {
   env = [
     "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
     "REDIS_URL=redis://redis-master:6379/0",
+    "JWT_SECRET=${var.jwt_secret}",
   ]
   memory     = var.api_memory
   cpu_shares = var.api_cpu_shares
@@ -189,6 +190,7 @@ resource "docker_container" "api_2" {
   env = [
     "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
     "REDIS_URL=redis://redis-master:6379/0",
+    "JWT_SECRET=${var.jwt_secret}",
   ]
   memory     = var.api_memory
   cpu_shares = var.api_cpu_shares
@@ -216,6 +218,13 @@ resource "docker_container" "worker_1" {
   cpu_shares = var.worker_cpu_shares
   networks_advanced { name = docker_network.chaos_net.name }
   depends_on = [docker_container.pgbouncer, docker_container.redis_master]
+  healthcheck {
+    test      = ["CMD-SHELL", "test -f /tmp/worker.alive && [ $(( $(date +%s) - $(stat -c %Y /tmp/worker.alive) )) -lt 120 ]"]
+    interval  = "30s"
+    timeout   = "5s"
+    retries   = 3
+    start_period = "30s"
+  }
 }
 
 resource "docker_container" "haproxy" {
