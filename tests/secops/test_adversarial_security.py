@@ -1,6 +1,5 @@
 import os
 import subprocess
-import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
@@ -9,24 +8,22 @@ import httpx
 import jwt
 import pytest
 
-BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
+from tests.helpers import BASE_URL, make_jwt, stack_up
+
 JWT_SECRET = os.getenv("SECOPS_JWT_SECRET", "dev-only-secret-change-me")
 CI = os.getenv("CI", "").lower() in ("true", "1", "yes")
 
 
 def _stack_up() -> bool:
-    try:
-        with httpx.Client(base_url=BASE_URL, timeout=3.0) as c:
-            r = c.get("/health/ready")
-            return r.status_code == 200
-    except Exception:
-        return False
+    return stack_up()
 
 
 _SKIP = pytest.mark.skipif(not _stack_up() and not CI, reason="Live stack not running")
 
 
 def _tok(sub, **kwargs):
+    if not kwargs:
+        return make_jwt(sub, secret=JWT_SECRET)
     return jwt.encode({"sub": sub, **kwargs}, JWT_SECRET, algorithm="HS256")
 
 
@@ -69,7 +66,7 @@ def test_jwt_forgery_bad_signature():
 @_SKIP
 @pytest.mark.e2e
 def test_jwt_expired():
-    token = jwt.encode({"sub": "alice", "exp": int(time.time()) - 60}, JWT_SECRET, algorithm="HS256")
+    token = make_jwt("alice", secret=JWT_SECRET, exp_offset=-60)
     with _client() as c:
         r = c.post("/v1/accounts",
                    json={"owner_id": "alice", "asset": "BTC", "account_type": "USER", "balance": "1"},

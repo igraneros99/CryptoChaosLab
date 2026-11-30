@@ -1,6 +1,5 @@
-import os, json, time, uuid
+import os, json, time
 from decimal import Decimal
-import redis
 from redis.sentinel import Sentinel
 from sqlalchemy import create_engine, text
 

@@ -1,7 +1,9 @@
 import os
 import tempfile
-import jwt
+
 import pytest
+
+from tests.helpers import make_jwt
 
 tmp_dir = tempfile.mkdtemp(prefix="ledger-test-")
 os.environ["DATABASE_URL"] = f"sqlite:///{tmp_dir}/test.db"
@@ -15,7 +17,7 @@ SECRET = "test-secret"
 
 
 def token_for(sub, secret=SECRET):
-    return jwt.encode({"sub": sub}, secret, algorithm="HS256")
+    return make_jwt(sub, secret=secret)
 
 
 @pytest.fixture()

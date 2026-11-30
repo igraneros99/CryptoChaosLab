@@ -1,0 +1,23 @@
+import os
+import time
+import urllib.request
+
+import jwt
+
+BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
+DEFAULT_SECRET = os.getenv("SECOPS_JWT_SECRET", "dev-only-secret-change-me")
+
+
+def stack_up() -> bool:
+    try:
+        with urllib.request.urlopen(f"{BASE_URL}/health/ready", timeout=3) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def make_jwt(sub, secret=None, exp_offset=None):
+    payload = {"sub": sub}
+    if exp_offset is not None:
+        payload["exp"] = int(time.time()) + exp_offset
+    return jwt.encode(payload, secret or DEFAULT_SECRET, algorithm="HS256")

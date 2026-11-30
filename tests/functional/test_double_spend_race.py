@@ -1,14 +1,13 @@
 import os
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from uuid import uuid4
 
 import httpx
-import jwt
 import pytest
 
-BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
+from tests.helpers import BASE_URL, make_jwt, stack_up
+
 JWT_SECRET = "dev-only-secret-change-me"
 
 
@@ -16,15 +15,11 @@ CI = os.getenv("CI", "").lower() in ("true", "1", "yes")
 
 
 def _stack_up() -> bool:
-    try:
-        with urllib.request.urlopen(f"{BASE_URL}/health/ready", timeout=3) as r:
-            return r.status == 200
-    except Exception:
-        return False
+    return stack_up()
 
 
 def _tok(sub: str) -> str:
-    return jwt.encode({"sub": sub}, JWT_SECRET, algorithm="HS256")
+    return make_jwt(sub, secret=JWT_SECRET)
 
 
 @pytest.mark.e2e

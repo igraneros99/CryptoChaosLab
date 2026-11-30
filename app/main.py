@@ -65,7 +65,7 @@ from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
 from fastapi.responses import Response
 
 import app.ledger as ledger
-from app.models import Base, Account, JournalTransaction, TxType
+from app.models import Base, Account, JournalTransaction
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 if DATABASE_URL.startswith("sqlite"):

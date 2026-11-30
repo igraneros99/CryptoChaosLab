@@ -1,14 +1,13 @@
 from uuid import uuid4
 
 from app.main import app  # noqa: F401
-import jwt
-import app.main as main_module
+from tests.helpers import make_jwt
 
 SECRET = "test-secret"
 
 
 def tok(sub):
-    return jwt.encode({"sub": sub}, SECRET, algorithm="HS256")
+    return make_jwt(sub, secret=SECRET)
 
 
 def test_bola_account_read_denies_other_owner(client):

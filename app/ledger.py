@@ -12,9 +12,6 @@ from app.models import (
     Account, JournalTransaction, LedgerEntry, TxType, TxStatus, Asset, utcnow,
 )
 
-DECIMAL = Decimal("0.000000000000000001")
-
-
 class LedgerError(Exception):
     pass
 
@@ -48,6 +45,15 @@ def _assert_settled_balance(session, txn: JournalTransaction):
     ).scalar_one()
     if abs(Decimal(str(total))) > Decimal("0.0000001"):
         raise InvariantViolation(f"tx {txn.id}: entries sum = {total}, expected 0")
+
+
+def _record_postings(session, txn, postings: list[tuple[Account, Decimal]]):
+    for account, amount in postings:
+        account.balance = account.balance + amount
+        account.version = (account.version or 0) + 1
+        session.add(LedgerEntry(tx_id=txn.id, account_id=account.id, amount=amount))
+    session.flush()
+    _assert_settled_balance(session, txn)
 
 
 def _find_existing(session, idempotency_key):
@@ -87,14 +93,7 @@ def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id
         fee_pool = accounts[fee_pool_id]
         if fee_pool.balance < amount:
             raise InsufficientFunds("FEE_POOL insufficient funds for deposit")
-        acct.balance = acct.balance + amount
-        acct.version = (acct.version or 0) + 1
-        fee_pool.balance = fee_pool.balance - amount
-        fee_pool.version = (fee_pool.version or 0) + 1
-        session.add(LedgerEntry(tx_id=txn.id, account_id=acct.id, amount=amount))
-        session.add(LedgerEntry(tx_id=txn.id, account_id=fee_pool.id, amount=-amount))
-        session.flush()
-        _assert_settled_balance(session, txn)
+        _record_postings(session, txn, [(acct, amount), (fee_pool, -amount)])
         txn.status = TxStatus.SETTLED
         session.commit()
         session.refresh(txn)
@@ -138,14 +137,7 @@ def withdraw(session, idempotency_key: str, account_id, amount: Decimal):
         )
         session.add(txn)
         session.flush()
-        acct.balance = acct.balance - amount
-        acct.version = (acct.version or 0) + 1
-        fee_pool.balance = fee_pool.balance + amount
-        fee_pool.version = (fee_pool.version or 0) + 1
-        session.add(LedgerEntry(tx_id=txn.id, account_id=acct.id, amount=-amount))
-        session.add(LedgerEntry(tx_id=txn.id, account_id=fee_pool.id, amount=amount))
-        session.flush()
-        _assert_settled_balance(session, txn)
+        _record_postings(session, txn, [(acct, -amount), (fee_pool, amount)])
         txn.status = TxStatus.SETTLED
         session.commit()
         session.refresh(txn)
@@ -201,24 +193,13 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
         if fee_amount and fee_amount > 0:
             if src.balance < amount + fee_amount:
                 raise InsufficientFunds("insufficient funds")
-            src.balance = src.balance - (amount + fee_amount)
-            src.version = (src.version or 0) + 1
-            dst.balance = dst.balance + amount
-            dst.version = (dst.version or 0) + 1
-            fee_pool.balance = fee_pool.balance + fee_amount
-            fee_pool.version = (fee_pool.version or 0) + 1
-            session.add(LedgerEntry(tx_id=txn.id, account_id=src.id, amount=-(amount + fee_amount)))
-            session.add(LedgerEntry(tx_id=txn.id, account_id=dst.id, amount=amount))
-            session.add(LedgerEntry(tx_id=txn.id, account_id=fee_pool.id, amount=fee_amount))
+            _record_postings(session, txn, [
+                (src, -(amount + fee_amount)),
+                (dst, amount),
+                (fee_pool, fee_amount),
+            ])
         else:
-            src.balance = src.balance - amount
-            src.version = (src.version or 0) + 1
-            dst.balance = dst.balance + amount
-            dst.version = (dst.version or 0) + 1
-            session.add(LedgerEntry(tx_id=txn.id, account_id=src.id, amount=-amount))
-            session.add(LedgerEntry(tx_id=txn.id, account_id=dst.id, amount=amount))
-        session.flush()
-        _assert_settled_balance(session, txn)
+            _record_postings(session, txn, [(src, -amount), (dst, amount)])
         txn.status = TxStatus.SETTLED
         session.commit()
         session.refresh(txn)
