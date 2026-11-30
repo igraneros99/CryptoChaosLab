@@ -54,7 +54,7 @@ def test_50_threads_concurrent_withdraw_double_spend_e2e():
             r = c.post(
                 "/v1/transactions",
                 json={"tx_type": "WITHDRAWAL", "account_id": acct_id, "amount": "1"},
-                headers={"Idempotency-Key": f"e2e-race-{acct_id}-{i}"},
+                headers={"Idempotency-Key": f"e2e-race-{acct_id}-{i}", "Authorization": f"Bearer {_tok(owner)}"},
             )
             if r.status_code == 200:
                 return "settled"

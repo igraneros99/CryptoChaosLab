@@ -214,8 +214,20 @@ def create_transaction(
     payload: TxnIn,
     idempotency_key: str = Header(alias="Idempotency-Key"),
     db: Session = Depends(get_db),
+    owner_id: str = Depends(get_current_user),
 ):
     tx_type = payload.tx_type.upper()
+    acct = db.get(Account, payload.account_id)
+    if not acct:
+        raise HTTPException(404, "account not found")
+    if acct.owner_id != owner_id:
+        raise HTTPException(403, "forbidden")
+    if tx_type == "SWAP" and payload.to_account_id:
+        to_acct = db.get(Account, payload.to_account_id)
+        if not to_acct:
+            raise HTTPException(404, "to_account not found")
+        if to_acct.owner_id != owner_id:
+            raise HTTPException(403, "forbidden")
     try:
         if tx_type == "DEPOSIT":
             txn = ledger.deposit(db, idempotency_key, payload.account_id, payload.amount)
@@ -258,7 +270,7 @@ def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: s
     if not txn:
         raise HTTPException(404, "transaction not found")
     owners = {e.account.owner_id for e in txn.entries if e.account and e.account.account_type.value != "FEE_POOL"}
-    if owners and owner_id not in owners:
+    if not owners or owner_id not in owners:
         raise HTTPException(403, "forbidden")
     return _txn_out(txn)
 

@@ -86,11 +86,11 @@ def test_idempotency_replay_with_mutated_payload():
         acct_id = _create_user_account(c, owner, balance="5")
         r1 = c.post("/v1/transactions",
                     json={"tx_type": "DEPOSIT", "account_id": acct_id, "amount": "2"},
-                    headers={"Idempotency-Key": key})
+                    headers={"Idempotency-Key": key, "Authorization": f"Bearer {_tok(owner)}"})
         assert r1.status_code == 200, r1.text
         r2 = c.post("/v1/transactions",
                     json={"tx_type": "DEPOSIT", "account_id": acct_id, "amount": "999"},
-                    headers={"Idempotency-Key": key})
+                    headers={"Idempotency-Key": key, "Authorization": f"Bearer {_tok(owner)}"})
         assert r2.status_code == 200, r2.text
         assert r2.json()["id"] == r1.json()["id"], "mutated replay should return the original transaction"
 
@@ -107,7 +107,7 @@ def test_fee_pool_shortfall_returns_422():
         acct_id = _create_user_account(c, owner, asset="ETH", balance="10")
         r = c.post("/v1/transactions",
                    json={"tx_type": "DEPOSIT", "account_id": acct_id, "amount": "999999999999"},
-                   headers={"Idempotency-Key": f"sec-fp-{uuid.uuid4().hex}"})
+                   headers={"Idempotency-Key": f"sec-fp-{uuid.uuid4().hex}", "Authorization": f"Bearer {_tok(owner)}"})
         assert r.status_code == 422, f"expected 422, got {r.status_code}: {r.text}"
 
 
@@ -137,13 +137,13 @@ def test_circular_swap_deadlock_zero_sum():
             with _client() as c2:
                 return c2.post("/v1/transactions",
                                json={"tx_type": "SWAP", "account_id": a, "to_account_id": b, "amount": "1"},
-                               headers={"Idempotency-Key": key_ab})
+                               headers={"Idempotency-Key": key_ab, "Authorization": f"Bearer {_tok(owner)}"})
 
         def do_ba():
             with _client() as c2:
                 return c2.post("/v1/transactions",
                                json={"tx_type": "SWAP", "account_id": b, "to_account_id": a, "amount": "1"},
-                               headers={"Idempotency-Key": key_ba})
+                               headers={"Idempotency-Key": key_ba, "Authorization": f"Bearer {_tok(owner)}"})
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             f_ab = pool.submit(do_ab)
@@ -167,5 +167,5 @@ def test_negative_and_zero_amounts_rejected():
         for bad in ("-1", "0"):
             r = c.post("/v1/transactions",
                        json={"tx_type": "DEPOSIT", "account_id": acct_id, "amount": bad},
-                       headers={"Idempotency-Key": f"sec-zero-{uuid.uuid4().hex}"})
+                       headers={"Idempotency-Key": f"sec-zero-{uuid.uuid4().hex}", "Authorization": f"Bearer {_tok(owner)}"})
             assert r.status_code in (400, 422), f"expected 400/422 for amount={bad}, got {r.status_code}: {r.text}"

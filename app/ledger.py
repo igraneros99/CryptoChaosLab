@@ -32,6 +32,8 @@ def _lock_accounts(session: Session, account_ids):
     rows = session.execute(
         select(Account).where(Account.id.in_(ids)).with_for_update().order_by(Account.id)
     ).scalars().all()
+    for row in rows:
+        session.refresh(row)
     by_id = {a.id: a for a in rows}
     missing = set(ids) - set(by_id)
     if missing:

@@ -28,11 +28,12 @@ function makeJwt(sub) {
 }
 
 export function setup() {
-  http.post(
+  const feeRes = http.post(
     `${BASE}/v1/accounts`,
     JSON.stringify({ owner_id: 'system', asset: 'BTC', account_type: 'FEE_POOL', balance: '1000000' }),
     { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${makeJwt('system')}` } }
   );
+  check(feeRes, { 'fee pool accepted': (r) => r.status === 201 || r.status === 400 });
 
   const accounts = [];
   for (let i = 0; i < VUS; i++) {
@@ -43,13 +44,14 @@ export function setup() {
       { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${makeJwt(owner)}` } }
     );
     check(res, { 'trader account created': (r) => r.status === 201 });
-    accounts.push(res.json('id'));
+    accounts.push({ id: res.json('id'), owner });
   }
   return { accounts };
 }
 
 export default function (data) {
-  const acctId = data.accounts[(__VU - 1) % data.accounts.length];
+  const item = data.accounts[(__VU - 1) % data.accounts.length];
+  const acctId = item.id;
   const idemKey = `k6-${__VU}-${__ITER}-${Date.now()}`;
   const isDeposit = __ITER % 2 === 0;
   const res = http.post(
@@ -60,7 +62,7 @@ export default function (data) {
       amount: '1.00',
     }),
     {
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey, Authorization: `Bearer ${makeJwt(item.owner)}` },
       timeout: '10s',
     }
   );

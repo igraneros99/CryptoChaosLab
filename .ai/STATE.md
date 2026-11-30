@@ -13,3 +13,10 @@
 - `infra/`: `jwt_secret` variable → `JWT_SECRET` env on api-1/api-2; worker-1 healthcheck (alive-file freshness); dead `infra/config/pgbouncer.ini` deleted.
 - `chaos/check_slos.sh`: p99 assertion text aligned < 2500ms; `chaos/chaos_controller.py`: failover detection parses quoted master name.
 - Gate: `make up && make test-all` → exit 0 (18 passed).
+
+## T12 Completion (2026-11-30)
+- `app/main.py`: `create_transaction` now requires `owner_id` (JWT) and enforces BOLA ownership (404/403 for `account_id` and `to_account_id`). `get_transaction` fail-closed owner check (403 if owner not in transaction's non-FEE_POOL entry owners).
+- `app/ledger.py`: `_lock_accounts` now `session.refresh(row)` after FOR UPDATE — fixes lost-update double-spend race (50 threads → exactly 10 settled).
+- Tests: POST /v1/transactions callers in secops/race tests send `Authorization: Bearer`. New BOLA tests (401 without JWT, 403 other-owner). `chaos/k6-load.js` checks FEE_POOL post (201/400) and stores `{id, owner}` for transactions. `app/ui.py` `ensure_fee_pools` no longer overwrites balances; `tests/ui/conftest.py` autouse fixture ensures FEE_POOL ≥ 10000.
+- `Makefile` health probe → `/health/ready`.
+- Gate: `make up && make test-all` → exit 0 (27 passed).
