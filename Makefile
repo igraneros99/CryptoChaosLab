@@ -6,6 +6,7 @@ tofu-check:
 up:
 	cd infra && tofu init && tofu apply -auto-approve
 	bash scripts/setup_toxiproxy.sh
+	@for i in $$(seq 1 30); do curl -sf http://localhost:8000/health >/dev/null 2>&1 && break; sleep 1; done
 
 down:
 	cd infra && tofu destroy -auto-approve

@@ -5,8 +5,7 @@ from redis.sentinel import Sentinel
 from sqlalchemy import create_engine, text
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
-sentinel_hosts = os.getenv("REDIS_SENTINEL_HOSTS", "redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379")
-sentinel = Sentinel([tuple(h.strip().split(":")) for h in sentinel_hosts.split(",")], socket_timeout=5)
+_sentinel = None
 
 QUEUE = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")
 ALIVE_FILE = os.getenv("WORKER_ALIVE_FILE", "/tmp/worker.alive")
@@ -15,7 +14,11 @@ engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} i
 
 
 def _resolve_master():
-    return sentinel.master_for("mymaster", socket_timeout=60)
+    global _sentinel
+    if _sentinel is None:
+        hosts = os.getenv("REDIS_SENTINEL_HOSTS", "redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379")
+        _sentinel = Sentinel([tuple(h.strip().split(":")) for h in hosts.split(",")], socket_timeout=5)
+    return _sentinel.master_for("mymaster", socket_timeout=60)
 
 
 def touch_alive():

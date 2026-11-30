@@ -37,6 +37,8 @@ def ensure_fee_pools(db):
         if not existing:
             db.add(Account(id=uuid.uuid4(), owner_id="system", asset=a,
                            account_type=AccountType.FEE_POOL, balance=FEE_POOL_SEED, version=0))
+        elif existing.balance < Decimal("1000"):
+            existing.balance = FEE_POOL_SEED
     db.commit()
 
 

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from app.models import AccountType
 
 import uuid
 from decimal import Decimal
@@ -54,7 +55,7 @@ def _apply_entries(session, txn, entries: list[tuple[Account, Decimal]]):
 
 def _fee_pool(session, asset):
     return session.execute(
-        select(Account).where(Account.account_type == "FEE_POOL", Account.asset == asset)
+        select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == asset)
         .with_for_update().limit(1)
     ).scalar_one_or_none()
 
@@ -78,11 +79,22 @@ def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id
         )
         session.add(txn)
         session.flush()
-        accounts = _lock_accounts(session, [account_id])
+        acct_asset = session.execute(
+            select(Account.asset).where(Account.id == account_id)
+        ).scalar_one_or_none()
+        if acct_asset is None:
+            raise LedgerError(f"Account {account_id} not found")
+        fee_pool_id = session.execute(
+            select(Account.id).where(
+                Account.account_type == AccountType.FEE_POOL,
+                Account.asset == acct_asset,
+            ).limit(1)
+        ).scalar_one_or_none()
+        if fee_pool_id is None:
+            raise LedgerError("FEE_POOL account not available for asset %s" % acct_asset.value)
+        accounts = _lock_accounts(session, [account_id, fee_pool_id])
         acct = accounts[account_id]
-        fee_pool = _fee_pool(session, acct.asset)
-        if fee_pool is None:
-            raise LedgerError("FEE_POOL account not available for asset %s" % acct.asset.value)
+        fee_pool = accounts[fee_pool_id]
         if fee_pool.balance < amount:
             raise InsufficientFunds("FEE_POOL insufficient funds for deposit")
         acct.balance = acct.balance + amount

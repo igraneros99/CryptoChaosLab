@@ -111,7 +111,6 @@ async def add_security_headers(request, call_next):
         "img-src 'self' data:; "
         "frame-ancestors 'none'"
     )
-    response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return response
 
