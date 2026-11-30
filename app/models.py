@@ -42,6 +42,7 @@ class TxStatus(str, enum.Enum):
     PENDING = "PENDING"
     SETTLED = "SETTLED"
     FAILED = "FAILED"
+    FLAGGED = "FLAGGED"
 
 
 class Account(Base):

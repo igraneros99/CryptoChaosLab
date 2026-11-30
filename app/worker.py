@@ -17,8 +17,8 @@ def _resolve_master():
     global _sentinel
     if _sentinel is None:
         hosts = os.getenv("REDIS_SENTINEL_HOSTS", "redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379")
-        _sentinel = Sentinel([tuple(h.strip().split(":")) for h in hosts.split(",")], socket_timeout=5)
-    return _sentinel.master_for("mymaster", socket_timeout=60)
+        _sentinel = Sentinel([(h.strip().split(":")[0], int(h.strip().split(":")[1])) for h in hosts.split(",")], socket_timeout=5)
+    return _sentinel.master_for(os.getenv("REDIS_SENTINEL_NAME", "mymaster"), socket_timeout=60)
 
 
 def touch_alive():
@@ -29,27 +29,38 @@ def touch_alive():
         pass
 
 
+audit_verified_total = 0
+
+
 def process(job):
+    global audit_verified_total
     tx_id = job.get("tx_id")
-    status = "SKIPPED"
     with engine.begin() as conn:
-        if tx_id:
-            row = conn.execute(text("SELECT status FROM journal_transactions WHERE id=:id FOR UPDATE"), {"id": tx_id}).first()
-            if not row:
-                print(f"[worker] journal transaction {tx_id} not found; not settling")
-                return {"tx_id": tx_id, "status": "NOT_FOUND"}
-            if row[0] != "PENDING":
-                print(f"[worker] journal transaction {tx_id} status={row[0]}; audit-verified already settled")
-                return {"tx_id": tx_id, "status": row[0]}
-            s = conn.execute(text("SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).first()
-            total = s[0] if s else 0
-            count = s[1] if s else 0
-            if abs(Decimal(str(total))) > Decimal("0.0000001") or count < 2:
-                print(f"[worker] journal transaction {tx_id} invalid (sum={total}, entries={count}); not settling")
-                return {"tx_id": tx_id, "status": row[0]}
-            conn.execute(text("UPDATE journal_transactions SET status='SETTLED' WHERE id=:id"), {"id": tx_id})
-            status = "SETTLED"
-    return {"tx_id": tx_id, "status": status}
+        if not tx_id:
+            return {"tx_id": tx_id, "status": "SKIPPED"}
+        row = conn.execute(text("SELECT status FROM journal_transactions WHERE id=:id FOR UPDATE"), {"id": tx_id}).first()
+        if not row:
+            print(f"[worker] journal transaction {tx_id} not found")
+            return {"tx_id": tx_id, "status": "NOT_FOUND"}
+        current_status = row[0]
+        s = conn.execute(text("SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).first()
+        total = s[0] if s else 0
+        count = s[1] if s else 0
+        valid = count >= 2 and abs(Decimal(str(total))) <= Decimal("0.0000001")
+        if valid:
+            if current_status == "PENDING":
+                conn.execute(text("UPDATE journal_transactions SET status='SETTLED' WHERE id=:id"), {"id": tx_id})
+                print(f"[worker] journal transaction {tx_id} SETTLED")
+                return {"tx_id": tx_id, "status": "SETTLED"}
+            if current_status == "SETTLED":
+                audit_verified_total += 1
+                print(f"[worker] audit_verified tx={tx_id} total_verified={audit_verified_total}")
+                return {"tx_id": tx_id, "status": "SETTLED", "audit_verified": True}
+            print(f"[worker] transaction {tx_id} status={current_status}; verified but leaving as-is")
+            return {"tx_id": tx_id, "status": current_status}
+        conn.execute(text("UPDATE journal_transactions SET status='FLAGGED' WHERE id=:id"), {"id": tx_id})
+        print(f"[worker] CRITICAL invariant alert tx={tx_id}: sum={total} entries={count}; status=FLAGGED")
+        return {"tx_id": tx_id, "status": "FLAGGED"}
 
 
 def run():

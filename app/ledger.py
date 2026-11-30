@@ -4,7 +4,7 @@ from app.models import AccountType
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -41,25 +41,13 @@ def _lock_accounts(session: Session, account_ids):
     return by_id
 
 
-def _assert_settled_balance(txn: JournalTransaction):
-    total = sum((e.amount for e in txn.entries), Decimal("0"))
-    if abs(total) > Decimal("0.0000001"):
+def _assert_settled_balance(session, txn: JournalTransaction):
+    session.flush()
+    total = session.execute(
+        select(func.coalesce(func.sum(LedgerEntry.amount), 0)).where(LedgerEntry.tx_id == txn.id)
+    ).scalar_one()
+    if abs(Decimal(str(total))) > Decimal("0.0000001"):
         raise InvariantViolation(f"tx {txn.id}: entries sum = {total}, expected 0")
-
-
-def _apply_entries(session, txn, entries: list[tuple[Account, Decimal]]):
-    for account, delta in entries:
-        account.balance = account.balance + delta
-        account.version = (account.version or 0) + 1
-        session.add(LedgerEntry(tx_id=txn.id, account_id=account.id, amount=delta))
-    _assert_settled_balance(txn)
-
-
-def _fee_pool(session, asset):
-    return session.execute(
-        select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == asset)
-        .with_for_update().limit(1)
-    ).scalar_one_or_none()
 
 
 def _find_existing(session, idempotency_key):
@@ -106,7 +94,7 @@ def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id
         session.add(LedgerEntry(tx_id=txn.id, account_id=acct.id, amount=amount))
         session.add(LedgerEntry(tx_id=txn.id, account_id=fee_pool.id, amount=-amount))
         session.flush()
-        _assert_settled_balance(txn)
+        _assert_settled_balance(session, txn)
         txn.status = TxStatus.SETTLED
         session.commit()
         session.refresh(txn)
@@ -157,7 +145,7 @@ def withdraw(session, idempotency_key: str, account_id, amount: Decimal):
         session.add(LedgerEntry(tx_id=txn.id, account_id=acct.id, amount=-amount))
         session.add(LedgerEntry(tx_id=txn.id, account_id=fee_pool.id, amount=amount))
         session.flush()
-        _assert_settled_balance(txn)
+        _assert_settled_balance(session, txn)
         txn.status = TxStatus.SETTLED
         session.commit()
         session.refresh(txn)
@@ -230,7 +218,7 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
             session.add(LedgerEntry(tx_id=txn.id, account_id=src.id, amount=-amount))
             session.add(LedgerEntry(tx_id=txn.id, account_id=dst.id, amount=amount))
         session.flush()
-        _assert_settled_balance(txn)
+        _assert_settled_balance(session, txn)
         txn.status = TxStatus.SETTLED
         session.commit()
         session.refresh(txn)

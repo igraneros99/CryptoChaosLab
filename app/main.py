@@ -17,7 +17,7 @@ _redis_master = None
 
 def _sentinel_hosts():
     raw = os.getenv("REDIS_SENTINEL_HOSTS", "redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379")
-    return [tuple(h.strip().split(":")) for h in raw.split(",") if h.strip()]
+    return [(h.strip().split(":")[0], int(h.strip().split(":")[1])) for h in raw.split(",") if h.strip()]
 
 
 def get_redis():
@@ -54,7 +54,7 @@ def get_current_user(authorization: str | None = Header(None)):
         payload = jwt.decode(authorization[len("Bearer "):], _jwt_secret(), algorithms=[JWT_ALGORITHM])
         sub = payload.get("sub")
         if not sub:
-            raise ValueError("no sub")
+            raise HTTPException(401, "invalid token: missing sub")
         return sub
     except jwt.PyJWTError:
         raise HTTPException(401, "invalid token")

@@ -33,3 +33,10 @@
 - app/worker.py: `process()` validates `abs(Decimal(str(total))) <= 1e-7` and `count >= 2`; SETTLED rows audit-logged.
 - app/ledger.py: `_lock_accounts` sorts by `uuid.UUID(str(i))`; `withdraw()`/`swap()` look up fee_pool without locking then single `_lock_accounts` call.
 - tests: new BOLA test for owner-scoped idempotency. Gate: `make up && make test-all` → exit 0 (28 passed).
+
+## T15 Completion (2026-11-30)
+- app/main.py: get_current_user raises HTTPException(401, "invalid token: missing sub") instead of ValueError; sentinel hosts parsed into (host, int(port)).
+- app/worker.py: sentinel hosts parsed into (host, int(port)); REDIS_SENTINEL_NAME env (default "mymaster").
+- app/ledger.py: removed unused _apply_entries/_fee_pool; _assert_settled_balance(session, txn) flushes and verifies SUM(amount) via SQL.
+- app/worker.py process(): audits all jobs — verifies existence, >=2 entries, abs(SUM)<=1e-7; PENDING→SETTLED; SETTLED→audit_verified counter+log; invalid→FLAGGED + critical alert. TxStatus enum gains FLAGGED.
+- tests/secops: test_jwt_missing_sub_returns_401. Gate: make up && make test-all → exit 0 (29 passed).

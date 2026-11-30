@@ -169,3 +169,14 @@ def test_negative_and_zero_amounts_rejected():
                        json={"tx_type": "DEPOSIT", "account_id": acct_id, "amount": bad},
                        headers={"Idempotency-Key": f"sec-zero-{uuid.uuid4().hex}", "Authorization": f"Bearer {_tok(owner)}"})
             assert r.status_code in (400, 422), f"expected 400/422 for amount={bad}, got {r.status_code}: {r.text}"
+
+
+@_SKIP
+@pytest.mark.e2e
+def test_jwt_missing_sub_returns_401():
+    token = jwt.encode({"role": "user"}, JWT_SECRET, algorithm="HS256")
+    with _client() as c:
+        r = c.post("/v1/accounts",
+                   json={"owner_id": "alice", "asset": "BTC", "account_type": "USER", "balance": "1"},
+                   headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 401, r.text
