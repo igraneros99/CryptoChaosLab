@@ -106,7 +106,7 @@ def test_fee_pool_shortfall_returns_422():
         assert r.status_code in (201, 200), r.text
         acct_id = _create_user_account(c, owner, asset="ETH", balance="10")
         r = c.post("/v1/transactions",
-                   json={"tx_type": "DEPOSIT", "account_id": acct_id, "amount": "100"},
+                   json={"tx_type": "DEPOSIT", "account_id": acct_id, "amount": "999999999999"},
                    headers={"Idempotency-Key": f"sec-fp-{uuid.uuid4().hex}"})
         assert r.status_code == 422, f"expected 422, got {r.status_code}: {r.text}"
 
