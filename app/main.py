@@ -222,7 +222,9 @@ def create_transaction(
         raise HTTPException(404, "account not found")
     if acct.owner_id != owner_id:
         raise HTTPException(403, "forbidden")
-    if tx_type == "SWAP" and payload.to_account_id:
+    if tx_type == "SWAP":
+        if not payload.to_account_id:
+            raise HTTPException(400, "to_account_id required for SWAP")
         to_acct = db.get(Account, payload.to_account_id)
         if not to_acct:
             raise HTTPException(404, "to_account not found")

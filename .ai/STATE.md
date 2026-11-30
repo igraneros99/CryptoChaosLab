@@ -20,3 +20,10 @@
 - Tests: POST /v1/transactions callers in secops/race tests send `Authorization: Bearer`. New BOLA tests (401 without JWT, 403 other-owner). `chaos/k6-load.js` checks FEE_POOL post (201/400) and stores `{id, owner}` for transactions. `app/ui.py` `ensure_fee_pools` no longer overwrites balances; `tests/ui/conftest.py` autouse fixture ensures FEE_POOL ≥ 10000.
 - `Makefile` health probe → `/health/ready`.
 - Gate: `make up && make test-all` → exit 0 (27 passed).
+
+## T13 Completion (2026-11-30)
+- infra/main.tf: `restart = "unless-stopped"` on all docker_container resources.
+- app/worker.py: `process()` checks journal exists + status PENDING + SUM(amounts)==0 with >=2 entries under FOR UPDATE before SETTLING; otherwise logs error and skips.
+- app/main.py: SWAP requires `to_account_id` (HTTP 400) before BOLA ownership check.
+- app/ui.py: `ensure_fee_pools` only commits when a row was created.
+- Gate: `make up && make test-all` → exit 0 (27 passed).

@@ -14,6 +14,7 @@ resource "docker_network" "chaos_net" {
 }
 
 resource "docker_container" "postgres" {
+  restart = "unless-stopped"
   name  = "postgres"
   image = "postgres:16"
   env = [
@@ -37,6 +38,7 @@ resource "docker_container" "postgres" {
 }
 
 resource "docker_container" "pgbouncer" {
+  restart = "unless-stopped"
   name  = "pgbouncer"
   image = "edoburu/pgbouncer:latest"
   env = [
@@ -59,6 +61,7 @@ resource "docker_container" "pgbouncer" {
 }
 
 resource "docker_container" "redis_master" {
+  restart = "unless-stopped"
   name  = "redis-master"
   image = "redis:7"
   command = ["redis-server", "--appendonly", "yes", "--port", "6379"]
@@ -70,6 +73,7 @@ resource "docker_container" "redis_master" {
 }
 
 resource "docker_container" "redis_replica" {
+  restart = "unless-stopped"
   name  = "redis-replica-1"
   image = "redis:7"
   command = ["redis-server", "--replicaof", "redis-master", "6379"]
@@ -82,6 +86,7 @@ resource "docker_container" "redis_replica" {
 }
 
 resource "docker_container" "redis_sentinel_1" {
+  restart = "unless-stopped"
   name  = "redis-sentinel-1"
   image = "redis:7"
   entrypoint = ["sh", "-c"]
@@ -97,6 +102,7 @@ resource "docker_container" "redis_sentinel_1" {
 }
 
 resource "docker_container" "redis_sentinel_2" {
+  restart = "unless-stopped"
   name  = "redis-sentinel-2"
   image = "redis:7"
   entrypoint = ["sh", "-c"]
@@ -112,6 +118,7 @@ resource "docker_container" "redis_sentinel_2" {
 }
 
 resource "docker_container" "redis_sentinel_3" {
+  restart = "unless-stopped"
   name  = "redis-sentinel-3"
   image = "redis:7"
   entrypoint = ["sh", "-c"]
@@ -127,6 +134,7 @@ resource "docker_container" "redis_sentinel_3" {
 }
 
 resource "docker_container" "toxiproxy" {
+  restart = "unless-stopped"
   name  = "toxiproxy"
   image = "ghcr.io/shopify/toxiproxy:2.12.0"
   memory     = var.toxiproxy_memory
@@ -139,6 +147,7 @@ resource "docker_container" "toxiproxy" {
 }
 
 resource "docker_container" "prometheus" {
+  restart = "unless-stopped"
   name  = "prometheus"
   image = "prom/prometheus:v2.54.1"
   volumes {
@@ -164,6 +173,7 @@ resource "docker_image" "api" {
 }
 
 resource "docker_container" "api_1" {
+  restart = "unless-stopped"
   name  = "api-1"
   image = docker_image.api.name
   env = [
@@ -186,6 +196,7 @@ resource "docker_container" "api_1" {
 }
 
 resource "docker_container" "api_2" {
+  restart = "unless-stopped"
   name  = "api-2"
   image = docker_image.api.name
   env = [
@@ -208,6 +219,7 @@ resource "docker_container" "api_2" {
 }
 
 resource "docker_container" "worker_1" {
+  restart = "unless-stopped"
   name  = "worker-1"
   image = docker_image.api.name
   entrypoint = ["python", "-m", "app.worker"]
@@ -230,6 +242,7 @@ resource "docker_container" "worker_1" {
 }
 
 resource "docker_container" "haproxy" {
+  restart = "unless-stopped"
   name  = "haproxy"
   image = "haproxy:2.9"
   env = ["HAPROXY_ADMIN_PASSWORD=admin"]
@@ -253,6 +266,7 @@ resource "docker_container" "haproxy" {
 }
 
 resource "docker_container" "grafana" {
+  restart = "unless-stopped"
   name  = "grafana"
   image = "grafana/grafana:10.4.2"
   env = [
@@ -287,6 +301,7 @@ resource "docker_container" "grafana" {
 }
 
 resource "docker_container" "allure" {
+  restart = "unless-stopped"
   name  = "allure"
   image = "frankescobar/allure-docker-service:latest"
   env = [

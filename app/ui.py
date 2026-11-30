@@ -30,6 +30,7 @@ def get_db():
 
 
 def ensure_fee_pools(db):
+    created = False
     for a in Asset:
         existing = db.execute(
             select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == a)
@@ -37,7 +38,9 @@ def ensure_fee_pools(db):
         if not existing:
             db.add(Account(id=uuid.uuid4(), owner_id="system", asset=a,
                            account_type=AccountType.FEE_POOL, balance=FEE_POOL_SEED, version=0))
-    db.commit()
+            created = True
+    if created:
+        db.commit()
 
 
 def _banner(msg, kind="ok"):
