@@ -324,3 +324,20 @@ resource "docker_container" "allure" {
   }
   networks_advanced { name = docker_network.chaos_net.name }
 }
+
+resource "docker_container" "allure_ui" {
+  restart = "unless-stopped"
+  name  = "allure-ui"
+  image = "frankescobar/allure-docker-service-ui:latest"
+  env = [
+    "ALLURE_DOCKER_PUBLIC_API_URL=http://localhost:5050",
+  ]
+  memory     = var.allure_ui_memory
+  cpu_shares = var.allure_ui_cpu_shares
+  ports {
+    internal = 5252
+    external = 5252
+  }
+  networks_advanced { name = docker_network.chaos_net.name }
+  depends_on = [docker_container.allure]
+}

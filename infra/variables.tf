@@ -36,3 +36,6 @@ variable "environment" {
   description = "Runtime environment (dev|prod) passed to api-1/api-2 as ENV"
   default     = "prod"
 }
+
+variable "allure_ui_memory" { default = 268435456 }  # 256 MiB
+variable "allure_ui_cpu_shares" { default = 256 }

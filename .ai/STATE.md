@@ -40,3 +40,9 @@
 - app/ledger.py: removed unused _apply_entries/_fee_pool; _assert_settled_balance(session, txn) flushes and verifies SUM(amount) via SQL.
 - app/worker.py process(): audits all jobs — verifies existence, >=2 entries, abs(SUM)<=1e-7; PENDING→SETTLED; SETTLED→audit_verified counter+log; invalid→FLAGGED + critical alert. TxStatus enum gains FLAGGED.
 - tests/secops: test_jwt_missing_sub_returns_401. Gate: make up && make test-all → exit 0 (29 passed).
+
+## T14 Completion (2026-11-30)
+- Grafana dashboard auto-provisioned: `infra/grafana/provisioning/{datasources/prometheus.yml,dashboards/dashboards.yml,dashboards/crypto-chaos-overview.json}` (5 panels incl. RPS, p99 latency, 5xx ratio, worker enqueue errors, up). `REQUEST_LATENCY` histogram added in `app/main.py`.
+- Allure UI: `docker_container.allure_ui` (port 5252), `allure_ui_memory`/`allure_ui_cpu_shares` variables. `make allure-publish` → exit 0 (29 passed; report indexed, UI on 5252).
+- Validation: `make chaos-suite` → exit 0 (SLO 1/2/3 PASS, UI smoke 2 passed). `make secops-zap` → exit 0 (PASS 62, WARN-NEW 6, FAIL 0). `make tofu-check` + `make test-all` → exit 0 (29/29).
+- Docs: `TEST_EXECUTION_REPORT.md` and `ARCHITECTURE_GUIDE.md` written.

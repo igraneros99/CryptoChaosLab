@@ -61,7 +61,7 @@ def get_current_user(authorization: str | None = Header(None)):
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text, select
 from sqlalchemy.orm import Session, sessionmaker
-from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from fastapi.responses import Response
 
 import app.ledger as ledger
@@ -88,6 +88,7 @@ TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=Fals
 REQUEST_COUNT = Counter("api_requests_total", "Total requests", ["method", "path", "status"])
 ERROR_COUNT = Counter("api_errors_total", "Total errors", ["type"])
 WORKER_ENQUEUE_ERRORS = Counter("worker_enqueue_errors_total", "Settlement queue enqueue errors")
+REQUEST_LATENCY = Histogram("api_request_duration_seconds", "API request latency", ["method", "path"], buckets=(0.005,0.01,0.025,0.05,0.1,0.25,0.5,1,2.5,5))
 
 
 def get_db():
@@ -119,7 +120,10 @@ async def add_security_headers(request, call_next):
 
 @app.middleware("http")
 async def count_requests(request, call_next):
+    import time as _time
+    _t0 = _time.perf_counter()
     response = await call_next(request)
+    REQUEST_LATENCY.labels(method=request.method, path=request.url.path).observe(_time.perf_counter() - _t0)
     REQUEST_COUNT.labels(method=request.method, path=request.url.path, status=response.status_code).inc()
     return response
 

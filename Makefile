@@ -1,4 +1,4 @@
-.PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline secops-zap
+.PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline secops-zap allure-publish
 
 tofu-check:
 	cd infra && tofu init -backend=false && tofu validate
@@ -34,3 +34,8 @@ test-ui-allure:
 
 test-ui-smoke:
 	PYTHONPATH=. .venv/bin/pytest tests/ui -m smoke -q --tb=short --alluredir=allure-results
+
+allure-publish:
+	PYTHONPATH=. .venv/bin/pytest tests/ -q --alluredir=allure-results
+	bash -c 'args=(); for f in $$(find allure-results -type f); do args+=( -F "files[]=@$$f" ); done; curl -sf -X POST "http://localhost:5050/allure-docker-service/send-results?project_id=default" "$${args[@]}" >/dev/null'
+	curl -sf -X GET "http://localhost:5050/allure-docker-service/generate-report?project_id=default" >/dev/null
