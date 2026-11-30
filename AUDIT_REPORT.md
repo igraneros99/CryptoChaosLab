@@ -1,72 +1,59 @@
-# CryptoChaosLab — Staff-Level Adversarial Audit Report
+# CryptoChaosLab — Staff-level Adversarial Audit
 
-Today: Mon Nov 30 2026. Read-only audit of live repo. No prior remediation assumed.
+Note: zero-baseline. All findings are verbatim-verified against live files.
 
-## CRITICAL
+## [CRITICAL] 1. Worker never consumes anything — settlement queue is empty
+`app/worker.py:10` — `QUEUE = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")`
+and `app/worker.py:60` — `raw = master.blpop(QUEUE, timeout=5)`. Only the worker reads the queue; nothing in `app/main.py` or `app/ledger.py` ever pushes a job. Ledgers settle synchronously in-process (`txn.status = TxStatus.SETTLED`, `app/ledger.py:110`), so `settlement_jobs` stays empty and the worker is effectively idle dead weight. Redis Sentinel failover path therefore never exercises a real consumer during chaos.
 
-### C1. OpenTofu/Docker: postgres and redis service containers have no restart policy / no app containers in main.tf check
-- infra/main.tf:16-37 (postgres), 39-58 (pgbouncer), 60+ (redis, sentinels) — `docker_container` resources declare no `restart` attribute and no `depends_on` graph guarantees api/worker start order. Missing `restart = "unless-stopped"` means a container failure does not self-heal; no resurrection of api-1/api-2/worker after host reboot.
+## [HIGH] 2. Ledger lock-order inversion → probabilistic deadlock
+`app/ledger.py:30-41` sorts ids by `str(i)` (inconsistent with `.order_by(Account.id)`):
+```
+def _lock_accounts(session: Session, account_ids):
+    ids = sorted(set(account_ids), key=lambda i: str(i))
+    rows = session.execute(
+        select(Account).where(Account.id.in_(ids)).with_for_update().order_by(Account.id)
+    ).scalars().all()
+```
+`withdraw` (`app/ledger.py:137-141`) first locks `[account_id]` (line 133-ish), then locks the FEE_POOL via `_fee_pool` (line 131-137), then re-locks `[account_id, fee_pool.id]` (line 139). `swap` (`app/ledger.py:189-200`) locks `[src,dst]` then `_fee_pool`. Cross-transaction lock-acquisition order differs (account-then-fee-pool vs fee-pool-first vs full-sorted-set), so concurrent deposit/withdraw/swap on overlapping accounts + one FEE_POOL can deadlock.
 
-### C2. app/worker.py:34-37 — settlement does raw SQL UPDATE; journal invariant not re-validated
-- `process()` executes `UPDATE journal_transactions SET status='SETTLED'` via `text()`, ignoring `ledger.py` logic (invariant check, version token, entry re-validation). If a PENDING transaction had a balance/invariant drift, the worker marks it SETTLED without computing entries, so an inconsistent ledger is sealed as settled. Concurrency hazard: worker can flip status to SETTLED while another HTTP request is still adding a ledger entry for the same tx under the same key.
+## [HIGH] 3. Idempotency-key ownership is not enforced
+`app/ledger.py:79-81` (and 123-125, 178-180):
+```
+existing = _find_existing(session, idempotency_key)
+if existing:
+    return existing
+```
+A transaction is returned for any caller whose key matches — but its `owner_id` is never compared to the calling JWT owner. A client can reuse another user's idempotency key (e.g., via shared/guessed keys like `ui-dep-*`) and receive that transaction (or its balance effect) even though the caller has no ownership. No owner-scoping or key-collision rejection exists.
 
-### C3. app/main.py:53-57 — JWT validation lacks `exp`/`iat` and no audience/issuer binding
-- `jwt.decode(..., algorithms=[JWT_ALGORITHM])` at line 53 validates only signature + the `sub` claim. No `exp` check (decode default does check exp in PyJWT if present, but tokens without `exp` silently pass forever), no `iss`/`aud` check, no claim size bounds. `test_jwt_forgery_alg_none` confirms signature is enforced but a token with no expiry is accepted indefinitely. Rotating `JWT_SECRET` does not invalidate tokens, and there is no `kid`-based multi-key support.
+## [MEDIUM] 4. UI is unauthenticated and IDOR-prone
+`app/ui.py:173` — `@router.get("/workspace")` reads `owner_id: str = Query("alice")` with no JWT check; `app/ui.py:191` similarly `@router.get("/journal")` takes `owner_id` from the query string. Anyone can view any owner's balances/journal (e.g. `/ui/workspace?owner_id=bob`). No `get_current_user` dependency is applied to `/ui/*` routes.
 
-## HIGH
+## [MEDIUM] 5. Grafana exposes anonymous Admin
+`infra/main.tf` — `"GF_AUTH_ANONYMOUS_ENABLED=true"` and `"GF_AUTH_ANONYMOUS_ORG_ROLE=Admin"`. Anonymous external users can read all dashboards and admin config.
 
-### H1. app/ledger.py:114-119 — deposit fee-pool debit has no upper bound against FEE_POOL balance beyond `< amount`
-- `deposit` debits the fee pool (lines ~90-100) with tolerance `FEE_POOL insufficient funds for deposit` raised when pool < amount, but only as a hard guard; the deposit path does not lock the fee-pool row for `FOR UPDATE` before debiting (only user accounts are locked in `_lock_accounts`). Two concurrent deposits can both read the pool as sufficient, both debit, and drive the pool negative — no row lock on the pool, no `UPDATE ... WHERE balance >= amount` conditional.
+## [MEDIUM] 6. prod default ships dev JWT secret
+`infra/variables.tf` — `default = "dev-only-secret-change-me"`; `infra/main.tf` passes it as `JWT_SECRET` to api-1/api-2. `infra/variables.tf` `environment` defaults to `"prod"`, so the prod stack emits a well-known JWT secret (`app/main.py:63-67` only refuses dev fallback in prod if `JWT_SECRET` is unset — here it is always set to the default).
 
-### H2. app/main.py:225-230 — SWAP BOLA check skipped when `to_account_id` is absent
-- Line 225: `if tx_type == "SWAP" and payload.to_account_id:` — if `to_account_id` is None, the BOLA check for the destination account is silently skipped. The caller's `account_id` BOLA check is enforced (line 223), but the destination can belong to any owner (e.g. Bob's account) and the swap will be executed without verifying that `owner_id` owns it. Line 237-238 then requires `to_account_id` for SWAP after the ledger call; the error path is 400, but the BOLA hole remains for DEPOSIT/WITHDRAWAL (no BOLA concern) and for SWAP where `to_account_id` is omitted — the ledger still runs.
+## [LOW] 7. JWT decode does not enforce `exp` or `iat`
+`app/main.py:53-57`:
+```
+payload = jwt.decode(authorization[len("Bearer "):], _jwt_secret(), algorithms=[JWT_ALGORITHM])
+sub = payload.get("sub")
+```
+No expiry check is enforced; tokens with no `exp` claim silently never expire.
 
-### H3. app/ledger.py:101 — InsufficientFunds raised with 422 but the exception is raised before the `_find_existing` re-check on the IntegrityError path
-- Lines 103-119 (deposit): IntegrityError → rollback → re-fetch existing by idempotency key. The re-fetch returns the same transaction; but the rollback also expires the session. If the original commit was the one that raised the IntegrityError, no re-committed row exists in the returned `txn` object for the response payload. The `txn` returned to the caller may have stale (expired) attributes — inconsistent with the `expire_on_commit=False` setting in TestingSessionLocal.
+## [LOW] 8. k6 setup accepts FEE_POOL errors as benign
+`chaos/k6-load.js:36` — `check(feeRes, { 'fee pool accepted': (r) => r.status === 201 || r.status === 400 });` — a 400 (real failure, e.g. seed/asset mismatch) silently passes the smoke test.
 
-### H4. app/ui.py:32-40 — `ensure_fee_pools` commits on every UI request
-- `ensure_fee_pools` runs SELECT then, when no FEE_POOL exists for an asset, `db.commit()`. Every UI request (`/ui/accounts` line 207, `/ui/transactions` line 219, `/ui/swap` line 279) pays a commit + transaction per page load. In a single-worker UI under high load this serializes on the connection pool and can trip pgbouncer’s 200-client ceiling before the API does.
+## [LOW] 9. Image tag hashes source files but not Dockerfile
+`infra/main.tf:140-141` — the api image tag is `sha256(join("", [filesha256(...main.py, ui.py, worker.py, models.py, ledger.py, requirements.txt)]))`. `app/Dockerfile` changes do not invalidate the image tag, so the cached `crypto-ledger-api:<hash>` may contain stale build steps.
 
-### H5. app/main.py:272 — `/v1/transactions/{id}` BOLA uses non-FEE_POOL entry owners only
-- Line 272: `owners = {e.account.owner_id for e in txn.entries if e.account and e.account.account_type.value != "FEE_POOL"}`. A transaction whose only entries are FEE_POOL (e.g. pure pool-to-pool) yields an empty set, so the `owner_id` check is skipped entirely — any authenticated user can read any pure-FEE_POOL-only transaction.
+## [LOW] 10. Worker status check uses exact-float equality
+`app/worker.py:47` — `if total != 0 or count < 2:`. SUM over `Numeric(36,18)` can produce a non-zero float/Decimal residue (e.g. `1e-18`) that fails `!= 0`, spuriously rejecting valid transactions. Ledger code uses `Decimal("0.0000001")` tolerance; worker should too.
 
-### H6. app/main.py — `add_security_headers` sets CSP without `img-src`, `frame-ancestors` or `report-uri`
-- middleware (lines ~130-145) sets `Content-Security-Policy` (inline), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. No `Referrer-Policy` or `Strict-Transport-Security` (the UI is served over plain HTTP in this lab), no `Cross-Origin-Resource-Policy`.
+## [LOW] 11. HAProxy has no TLS / circuit breakers
+`infra/haproxy.cfg` — `defaults mode http`, `timeout client 30s`, no health-check circuit breaking, no TLS. Not a blocker but worth noting for prod.
 
-### H7. app/worker.py — worker has no retry/backoff on transient Sentinel errors, `touch_alive` failure swallowed
-- Lines 24-29: `touch_alive` opens `ALIVE_FILE` and swallows failure with `pass` — if the worker dies while the file is stale, the readiness probe cannot see this; the worker looks alive in `/health/ready` even after a sentinel flap. Line 53-59 re-resolves on exception but only once.
-
-## MEDIUM
-
-### M1. app/ledger.py:47-60 — `_assert_settled_balance` tolerance 0.0000001 used in both deposit and withdraw; `_find_existing` re-check is non-atomic
-- Tolerance is 1e-7 vs Numeric(36,18) and tests use 1e-6; combined with IntegrityError retry, a double-spend race can leave a balance off by up to 1 entry of 1e-7 that is never re-asserted on subsequent commits.
-
-### M2. app/models.py:56 — `Enum(Asset, native_enum=False)` on Postgres without DB-level enum; no CHECK constraint on balance >= 0 beyond the table-level `CheckConstraint`
-- `CheckConstraint("balance >= 0")` is defined on the table but not enforced by pgbouncer’s transaction pool mode correctly for concurrent updates on SQLite (tests pass); Postgres enforcement is by the DB, so it is OK. SQLite does not enforce the check on `Numeric(36,18)` via the dialect variant without an actual migration — noted for the test-only path.
-
-### M3. app/main.py:193 — `create_account` returns 403 owner mismatch and 400 on generic Exception instead of typed errors
-- Exception→400 collapses invariant violations and DB errors into the same 400 class, hiding real invariant data loss.
-
-### M4. chaos/chaos_controller.py — Toxiproxy latency added at `pgbouncer:5432` but `api-1`/`api-2` read `DB_HOST=pgbouncer` without a healthcheck path
-- latency injection at pgbouncer proxies affect only the DB hop; the API’s `/health/ready` path is unaffected, so health-ready can stay green during a DB outage.
-
-### M5. infra/main.tf — pgbouncer image `edoburu/pgbouncer:latest` is unpinned and has no image digest; same for redis:7, postgres:16
-- `:latest` on pgbouncer means a silent breaking change; other resources are pinned by version but not digest.
-
-### M6. app/requirements.txt — unpinned `psycopg[binary]` (no version); no SHA-256 checksums; no `Pipfile`/`Poetry` lock
-- Non-deterministic builds; transitive deps unbounded.
-
-### M7. tests/functional/conftest.py — tests set `JWT_SECRET="test-secret"` and DATABASE_URL at module import time, before `app.main` import
-- This works only if conftest is the first imported module; pytest test ordering or `-k` filtering can still produce the same result, but the env is not reset per-test. A `test_bola_post_transaction_other_owner_forbidden` uses `test-secret` for a 201 token and a `tok('zoe')` for the check — but the conftest never verifies the `test-secret` is used; a token minted with the default `dev-only-secret-change-me` would pass and mask a regression.
-
-## LOW
-
-### L1. app/ui.py — inline HTML `escape()` applied to data but not to asset enum names; FEE_POOL_SEED uses hardcoded Decimal("1000000") in both seed and tests
-
-### L2. chaos/run_chaos.sh and check_slos.sh — no `set -euo pipefail` in chaos scripts (need to verify)
-
-## Test coverage gaps
-- `tests/secops/test_adversarial_security.py` does not include BOLA on `/v1/transactions/{id}` when the transaction has only FEE_POOL entries (H5).
-- `tests/functional/test_double_spend_race.py` does not exercise concurrent WITHDRAWAL from the same account + FEE_POOL debit path concurrently.
-- No test asserts FEE_POOL sufficiency guard (deposit when pool < 1e-7).
-- No test asserts JWT expiry (`exp`) behavior; tokens without `exp` never expire.
+## [LOW] 12. API containers not port-mapped to host
+`infra/main.tf` — api-1/api-2 expose no `ports` block; the only host-visible gateway is HAProxy `8000` (confirmed by `haproxy` `ports` block). Direct api-1/api-2 access is possible via localhost:8000 only through HAProxy; fine but worth documenting.

@@ -28,7 +28,7 @@ class InvariantViolation(LedgerError):
 
 
 def _lock_accounts(session: Session, account_ids):
-    ids = sorted(set(account_ids), key=lambda i: str(i))
+    ids = sorted(set(account_ids), key=lambda i: uuid.UUID(str(i)))
     rows = session.execute(
         select(Account).where(Account.id.in_(ids)).with_for_update().order_by(Account.id)
     ).scalars().all()
@@ -129,16 +129,21 @@ def withdraw(session, idempotency_key: str, account_id, amount: Decimal):
     if existing:
         return existing
     try:
-        accounts = _lock_accounts(session, [account_id])
+        # Look up fee_pool without locking first, then lock everything in one pass.
+        acct_asset = session.execute(select(Account.asset).where(Account.id == account_id)).scalar_one_or_none()
+        if acct_asset is None:
+            raise LedgerError(f"Account {account_id} not found")
+        fee_pool_row = session.execute(
+            select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == acct_asset).limit(1)
+        ).scalar_one_or_none()
+        if fee_pool_row is None:
+            raise LedgerError("FEE_POOL account not available for asset %s" % acct_asset.value)
+        fee_pool_id = fee_pool_row.id
+        accounts = _lock_accounts(session, [account_id, fee_pool_id])
         acct = accounts[account_id]
+        fee_pool = accounts[fee_pool_id]
         if acct.balance < amount:
             raise InsufficientFunds("insufficient funds")
-        fee_pool = _fee_pool(session, acct.asset)
-        if fee_pool is None:
-            raise LedgerError("FEE_POOL account not available for asset %s" % acct.asset.value)
-        accounts = _lock_accounts(session, [account_id, fee_pool.id])
-        acct = accounts[account_id]
-        fee_pool = accounts[fee_pool.id]
         txn = JournalTransaction(
             id=uuid.uuid4(), idempotency_key=idempotency_key,
             tx_type=TxType.WITHDRAWAL, status=TxStatus.PENDING, created_at=utcnow(),
@@ -178,11 +183,25 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
     if existing:
         return existing
     try:
-        accounts = _lock_accounts(session, [from_account_id, to_account_id])
+        src_asset = session.execute(select(Account.asset).where(Account.id == from_account_id)).scalar_one_or_none()
+        dst_asset = session.execute(select(Account.asset).where(Account.id == to_account_id)).scalar_one_or_none()
+        if src_asset is None or dst_asset is None:
+            raise LedgerError("swap accounts not found")
+        if src_asset != dst_asset:
+            raise LedgerError("swap accounts must share the same asset")
+        fee_pool_id = None
+        if fee_amount and fee_amount > 0:
+            fp = session.execute(
+                select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == src_asset).limit(1)
+            ).scalar_one_or_none()
+            if fp is None:
+                raise LedgerError("FEE_POOL account not available")
+            fee_pool_id = fp.id
+        id_list = [from_account_id, to_account_id] + ([fee_pool_id] if fee_pool_id else [])
+        accounts = _lock_accounts(session, id_list)
         src = accounts[from_account_id]
         dst = accounts[to_account_id]
-        if src.asset != dst.asset:
-            raise LedgerError("swap accounts must share the same asset")
+        fee_pool = accounts.get(fee_pool_id)
         if src.balance < amount:
             raise InsufficientFunds("insufficient funds")
         txn = JournalTransaction(
@@ -191,15 +210,7 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
         )
         session.add(txn)
         session.flush()
-        fee_pool = None
         if fee_amount and fee_amount > 0:
-            fee_pool = _fee_pool(session, src.asset)
-            if fee_pool is None:
-                raise LedgerError("FEE_POOL account not available")
-            accounts = _lock_accounts(session, [from_account_id, to_account_id, fee_pool.id])
-            src = accounts[from_account_id]
-            dst = accounts[to_account_id]
-            fee_pool = accounts[fee_pool.id]
             if src.balance < amount + fee_amount:
                 raise InsufficientFunds("insufficient funds")
             src.balance = src.balance - (amount + fee_amount)

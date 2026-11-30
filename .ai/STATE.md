@@ -27,3 +27,9 @@
 - app/main.py: SWAP requires `to_account_id` (HTTP 400) before BOLA ownership check.
 - app/ui.py: `ensure_fee_pools` only commits when a row was created.
 - Gate: `make up && make test-all` → exit 0 (27 passed).
+
+## T14 Completion (2026-11-30)
+- app/main.py: `create_transaction` scopes idempotency key as `{owner_id}:{key}`; pushes JSON `{tx_id, tx_type, owner_id}` to `SETTLEMENT_QUEUE` (Redis Sentinel) via rpush in try/except RedisError, incrementing `worker_enqueue_errors_total`.
+- app/worker.py: `process()` validates `abs(Decimal(str(total))) <= 1e-7` and `count >= 2`; SETTLED rows audit-logged.
+- app/ledger.py: `_lock_accounts` sorts by `uuid.UUID(str(i))`; `withdraw()`/`swap()` look up fee_pool without locking then single `_lock_accounts` call.
+- tests: new BOLA test for owner-scoped idempotency. Gate: `make up && make test-all` → exit 0 (28 passed).

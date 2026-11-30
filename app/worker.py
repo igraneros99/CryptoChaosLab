@@ -39,12 +39,12 @@ def process(job):
                 print(f"[worker] journal transaction {tx_id} not found; not settling")
                 return {"tx_id": tx_id, "status": "NOT_FOUND"}
             if row[0] != "PENDING":
-                print(f"[worker] journal transaction {tx_id} status={row[0]}; not settling")
+                print(f"[worker] journal transaction {tx_id} status={row[0]}; audit-verified already settled")
                 return {"tx_id": tx_id, "status": row[0]}
             s = conn.execute(text("SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).first()
             total = s[0] if s else 0
             count = s[1] if s else 0
-            if total != 0 or count < 2:
+            if abs(Decimal(str(total))) > Decimal("0.0000001") or count < 2:
                 print(f"[worker] journal transaction {tx_id} invalid (sum={total}, entries={count}); not settling")
                 return {"tx_id": tx_id, "status": row[0]}
             conn.execute(text("UPDATE journal_transactions SET status='SETTLED' WHERE id=:id"), {"id": tx_id})

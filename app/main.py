@@ -1,4 +1,5 @@
 import os
+import json
 import uuid
 import jwt
 import redis
@@ -86,6 +87,7 @@ TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=Fals
 
 REQUEST_COUNT = Counter("api_requests_total", "Total requests", ["method", "path", "status"])
 ERROR_COUNT = Counter("api_errors_total", "Total errors", ["type"])
+WORKER_ENQUEUE_ERRORS = Counter("worker_enqueue_errors_total", "Settlement queue enqueue errors")
 
 
 def get_db():
@@ -217,6 +219,7 @@ def create_transaction(
     owner_id: str = Depends(get_current_user),
 ):
     tx_type = payload.tx_type.upper()
+    scoped_key = f"{owner_id}:{idempotency_key}"
     acct = db.get(Account, payload.account_id)
     if not acct:
         raise HTTPException(404, "account not found")
@@ -232,18 +235,22 @@ def create_transaction(
             raise HTTPException(403, "forbidden")
     try:
         if tx_type == "DEPOSIT":
-            txn = ledger.deposit(db, idempotency_key, payload.account_id, payload.amount)
+            txn = ledger.deposit(db, scoped_key, payload.account_id, payload.amount)
         elif tx_type == "WITHDRAWAL":
-            txn = ledger.withdraw(db, idempotency_key, payload.account_id, payload.amount)
+            txn = ledger.withdraw(db, scoped_key, payload.account_id, payload.amount)
         elif tx_type == "SWAP":
             if not payload.to_account_id:
                 raise ledger.LedgerError("to_account_id required for SWAP")
             txn = ledger.swap(
-                db, idempotency_key, payload.account_id, payload.to_account_id,
+                db, scoped_key, payload.account_id, payload.to_account_id,
                 payload.amount, payload.fee_amount,
             )
         else:
             raise ledger.LedgerError(f"unknown tx_type {tx_type}")
+        try:
+            get_redis().rpush(os.getenv("SETTLEMENT_QUEUE", "settlement_jobs"), json.dumps({"tx_id": str(txn.id), "tx_type": tx_type, "owner_id": owner_id}))
+        except redis.RedisError:
+            WORKER_ENQUEUE_ERRORS.inc()
         return _txn_out(txn)
     except ledger.InsufficientFunds as e:
         ERROR_COUNT.labels(type="insufficient_funds").inc()
