@@ -47,10 +47,12 @@ def test_full_flow_deposit_withdraw_swap_overdraft():
         with allure.step("Verify overdraft rejection banner on small deposit"):
             cards = page.get_by_test_id("account-card")
             small = cards.last
-            small.locator('[data-testid="tx-form"]').nth(1).locator("input.amt").fill("999")
+            small.locator('[data-testid="tx-form"]').nth(1).locator("input.amt").fill("999999999")
             small.locator('[data-testid="tx-form"]').nth(1).locator("button").click()
-            page.wait_for_selector('[data-testid="banner"].banner.error', timeout=15000)
-            assert "Overdraft" in page.content() or "rejected" in page.content().lower()
+            page.wait_for_function(
+                '() => { const b = document.querySelector("[data-testid=banner]"); return b && /overdraft|rejected/i.test(b.textContent); }',
+                timeout=15000,
+            )
         with allure.step("Verify journal table shows transactions"):
             assert page.get_by_test_id("journal-table").is_visible()
             assert "SWAP" in page.content() or "WITHDRAWAL" in page.content() or "DEPOSIT" in page.content()
