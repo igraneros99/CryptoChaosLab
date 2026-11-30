@@ -18,9 +18,6 @@ def _resolve_master():
     return sentinel.master_for("mymaster", socket_timeout=60)
 
 
-master = _resolve_master()
-
-
 def touch_alive():
     try:
         with open(ALIVE_FILE, "a"):
@@ -38,10 +35,10 @@ def process(job):
 
 
 def run():
-    global master
     while True:
         try:
             touch_alive()
+            master = _resolve_master()
             raw = master.blpop(QUEUE, timeout=5)
             if not raw:
                 continue
@@ -53,7 +50,7 @@ def run():
         except Exception as e:
             print(f"Worker error: {e}")
             try:
-                master = _resolve_master()
+                _resolve_master()
                 print("[worker] re-resolved Sentinel master")
             except Exception as e2:
                 print(f"[worker] re-resolution failed: {e2}")

@@ -168,8 +168,9 @@ resource "docker_container" "api_1" {
   image = docker_image.api.name
   env = [
     "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
-    "REDIS_URL=redis://redis-master:6379/0",
+    "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
     "JWT_SECRET=${var.jwt_secret}",
+    "ENV=${var.environment}",
   ]
   memory     = var.api_memory
   cpu_shares = var.api_cpu_shares
@@ -189,8 +190,9 @@ resource "docker_container" "api_2" {
   image = docker_image.api.name
   env = [
     "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
-    "REDIS_URL=redis://redis-master:6379/0",
+    "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
     "JWT_SECRET=${var.jwt_secret}",
+    "ENV=${var.environment}",
   ]
   memory     = var.api_memory
   cpu_shares = var.api_cpu_shares

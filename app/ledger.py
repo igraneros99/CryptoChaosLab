@@ -83,9 +83,6 @@ def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id
         fee_pool = _fee_pool(session, acct.asset)
         if fee_pool is None:
             raise LedgerError("FEE_POOL account not available for asset %s" % acct.asset.value)
-        accounts = _lock_accounts(session, [account_id, fee_pool.id])
-        acct = accounts[account_id]
-        fee_pool = accounts[fee_pool.id]
         if fee_pool.balance < amount:
             raise InsufficientFunds("FEE_POOL insufficient funds for deposit")
         acct.balance = acct.balance + amount

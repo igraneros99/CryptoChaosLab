@@ -27,6 +27,7 @@ def _tok(sub: str) -> str:
     return jwt.encode({"sub": sub}, JWT_SECRET, algorithm="HS256")
 
 
+@pytest.mark.e2e
 @pytest.mark.skipif(not _stack_up() and not CI, reason="Live HAProxy/Postgres stack not running")
 def test_50_threads_concurrent_withdraw_double_spend_e2e():
     """Fires 50 concurrent HTTP withdrawals against HAProxy -> api-1/api-2 -> PgBouncer -> Postgres 16."""

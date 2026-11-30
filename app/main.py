@@ -1,19 +1,56 @@
 import os
 import uuid
 import jwt
+import redis
 from decimal import Decimal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from redis.sentinel import Sentinel
 
-JWT_SECRET = os.getenv("JWT_SECRET", "dev-only-secret-change-me")
 JWT_ALGORITHM = "HS256"
+
+_SENTINEL_NAME = os.getenv("REDIS_SENTINEL_NAME", "mymaster")
+_sentinel_client = None
+_redis_master = None
+
+
+def _sentinel_hosts():
+    raw = os.getenv("REDIS_SENTINEL_HOSTS", "redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379")
+    return [tuple(h.strip().split(":")) for h in raw.split(",") if h.strip()]
+
+
+def get_redis():
+    """Lazily discover Redis master via Sentinel; reconnect on RedisError."""
+    global _sentinel_client, _redis_master
+    try:
+        if _redis_master is None:
+            _sentinel_client = Sentinel(_sentinel_hosts(), socket_timeout=5)
+            _redis_master = _sentinel_client.master_for(_SENTINEL_NAME, socket_timeout=10)
+        _redis_master.ping()
+        return _redis_master
+    except redis.RedisError:
+        _sentinel_client = None
+        _redis_master = None
+        _sentinel_client = Sentinel(_sentinel_hosts(), socket_timeout=5)
+        _redis_master = _sentinel_client.master_for(_SENTINEL_NAME, socket_timeout=10)
+        _redis_master.ping()
+        return _redis_master
+
+
+def _jwt_secret():
+    secret = os.getenv("JWT_SECRET")
+    if secret:
+        return secret
+    if os.getenv("ENV", "dev").lower() == "prod":
+        raise HTTPException(500, "JWT_SECRET environment variable is not configured")
+    return "dev-only-secret-change-me"
 
 
 def get_current_user(authorization: str | None = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "missing bearer token")
     try:
-        payload = jwt.decode(authorization[len("Bearer "):], JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(authorization[len("Bearer "):], _jwt_secret(), algorithms=[JWT_ALGORITHM])
         sub = payload.get("sub")
         if not sub:
             raise ValueError("no sub")
@@ -141,7 +178,12 @@ def live():
 @app.get("/health/ready")
 def ready(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
-    return {"status": "ready"}
+    try:
+        get_redis().ping()
+        redis_status = "ok"
+    except redis.RedisError as e:
+        redis_status = f"degraded: {e}"
+    return {"status": "ready", "redis": redis_status}
 
 
 @app.get("/metrics")

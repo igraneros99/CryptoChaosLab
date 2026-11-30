@@ -30,3 +30,9 @@ variable "jwt_secret" {
   description = "JWT signing secret passed to api-1/api-2 as JWT_SECRET"
   default     = "dev-only-secret-change-me"
 }
+
+variable "environment" {
+  type        = string
+  description = "Runtime environment (dev|prod) passed to api-1/api-2 as ENV"
+  default     = "prod"
+}

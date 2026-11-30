@@ -26,5 +26,23 @@
       }
     }
   },
-  "model": "local-strata/inkling-2-mini-abliterated"
+  "model": "local-strata/inkling-2-mini-abliterated",
+  "agent": {
+    "auditor": {
+      "description": "Adversarial Staff-level QA/SecOps/Infra auditor",
+      "mode": "primary",
+      "model": "local/inkling-2-mini-abliterated",
+      "maxSteps": 25,
+      "prompt": "You are a ruthless Staff-level Security, Reliability, and QA Auditor. Inspect the codebase, OpenTofu infra, chaos scripts, and tests for real bugs, race conditions, security flaws, or dead artifacts. Report ONLY verified issues with exact file paths and line numbers, classified as [CRITICAL], [HIGH], [MEDIUM], or [LOW]. Call `write` on `AUDIT_REPORT.md` ONCE as your final tool call and immediately emit a 3-line summary to stop.",
+      "tools": {
+        "read": true,
+        "glob": true,
+        "grep": true,
+        "list": true,
+        "bash": true,
+        "write": true,
+        "edit": false
+      }
+    }
+  }
 }
