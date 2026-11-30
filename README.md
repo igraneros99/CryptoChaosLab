@@ -68,6 +68,7 @@ make test-ui-smoke   # Playwright smoke suite -> allure-results
 make chaos-suite     # k6 + Red Button chaos + SLO assertions + UI smoke
 make prom-check      # Prometheus SLO audit
 make ci-pipeline     # ephemeral lifecycle: up -> test-all -> chaos-suite -> smoke -> Trivy/Gitleaks -> golden tag -> metrics export -> down
+make secops-zap      # OWASP ZAP baseline scan vs http://haproxy:8000 (warnings reported, not fatal)
 ```
 
 ## Verified Benchmarks
@@ -81,6 +82,12 @@ Measured from `chaos/out/*.json` (30 VUs baseline, 5 VUs chaos):
 | max | 280.2 ms | 1582.9 ms |
 
 SLO gates asserted by `make chaos-suite`: 5xx ratio < 0.5% during single-node Red Button kills (api-1, redis-master), worst-case p99 across k6 runs < 2500 ms (baseline SLO < 150 ms expected; `check_slos.sh` verifies the strict 400 ms-class gate under chaos), and accounting drift `SUM(ledger_entries.amount) == 0` post-chaos.
+
+## T9/T10 Hardening & SecOps
+- **Multi-replica ACID:** no process-local `DB_LOCK`; idempotency races across api-1/api-2 resolved via `IntegrityError` rollback returning existing settled transaction; `FEE_POOL` shortfall raises `InsufficientFunds` (HTTP 422) instead of DB constraint 500.
+- **Secrets & reconnect:** `jwt_secret` provisioned via OpenTofu and passed as `JWT_SECRET` to api-1/api-2; worker-1 re-resolves `sentinel.master_for("mymaster")` on connection errors and heartbeats `/tmp/worker.alive` each tick (Docker healthcheck on worker-1).
+- **SecOps suite:** `tests/secops/test_adversarial_security.py` covers forged JWTs (alg:none, bad signature, expired), negative/zero amounts, idempotency replay with mutated payload, FEE_POOL exhaustion (422 not 500), and concurrent bidirectional circular swaps with zero deadlocks and `SUM(amount) == 0`.
+- **OWASP ZAP:** `make secops-zap` runs `ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://haproxy:8000 -I` on `chaos-net`; informational headers are reported without failing the scan.
 
 ## Repo Layout
 

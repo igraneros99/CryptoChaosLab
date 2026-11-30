@@ -1,4 +1,4 @@
-.PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline
+.PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline secops-zap
 
 tofu-check:
 	cd infra && tofu init -backend=false && tofu validate
@@ -24,6 +24,9 @@ prom-check:
 
 ci-pipeline:
 	bash scripts/ci_pipeline.sh
+
+secops-zap:
+	docker run --rm --network chaos-net ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://haproxy:8000 -I
 
 test-ui-allure:
 	PYTHONPATH=. .venv/bin/pytest tests/ui -q --tb=short --alluredir=allure-results
