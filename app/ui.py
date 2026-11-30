@@ -41,7 +41,7 @@ def ensure_fee_pools(db):
 
 
 def _banner(msg, kind="ok"):
-    return f'<div class="banner {kind}">{escape(msg)}</div>' if msg else ""
+    return f'<div class="banner {kind}" data-testid="banner">{escape(msg)}</div>' if msg else ""
 
 
 def _accounts_html(db, owner_id):
@@ -55,13 +55,13 @@ def _accounts_html(db, owner_id):
     for a in rows:
         acct_id = str(a.id)
         out.append(f"""
-<div class="account-card" data-account-id="{acct_id}">
+<div class="account-card" data-testid="account-card" data-account-id="{acct_id}">
   <div class="account-head">
     <span class="asset-chip">{escape(a.asset.value)}</span>
     <strong>{a.balance:.8f} {escape(a.asset.value)}</strong>
     <span class="muted">v{a.version}</span>
   </div>
-  <form class="inline-form" method="post" hx-post="/ui/transactions" hx-target="#workspace" hx-swap="innerHTML" action="/ui/transactions" data-account="{acct_id}">
+  <form class="inline-form" data-testid="tx-form" method="post" hx-post="/ui/transactions" hx-target="#workspace" hx-swap="innerHTML" action="/ui/transactions" data-account="{acct_id}">
     <input type="hidden" name="owner_id" value="{escape(owner_id)}">
     <input type="hidden" name="account_id" value="{acct_id}">
     <input type="hidden" name="idempotency_key" value="ui-dep-{uuid.uuid4()}">
@@ -69,7 +69,7 @@ def _accounts_html(db, owner_id):
     <input class="amt" name="amount" type="number" step="0.00000001" min="0.00000001" placeholder="amount" required>
     <button type="submit">Deposit</button>
   </form>
-  <form class="inline-form" method="post" hx-post="/ui/transactions" hx-target="#workspace" hx-swap="innerHTML" action="/ui/transactions" data-account="{acct_id}">
+  <form class="inline-form" data-testid="tx-form" method="post" hx-post="/ui/transactions" hx-target="#workspace" hx-swap="innerHTML" action="/ui/transactions" data-account="{acct_id}">
     <input type="hidden" name="owner_id" value="{escape(owner_id)}">
     <input type="hidden" name="account_id" value="{acct_id}">
     <input type="hidden" name="idempotency_key" value="ui-wd-{uuid.uuid4()}">
@@ -90,7 +90,7 @@ def _swap_form_html(db, owner_id):
     if not rows:
         return ""
     return f"""
-<form class="swap-form" method="post" hx-post="/ui/swap" hx-target="#workspace" hx-swap="innerHTML" action="/ui/swap">
+<form class="swap-form" data-testid="swap-form" method="post" hx-post="/ui/swap" hx-target="#workspace" hx-swap="innerHTML" action="/ui/swap">
   <input type="hidden" name="owner_id" value="{escape(owner_id)}">
   <input type="hidden" name="idempotency_key" value="ui-sw-{uuid.uuid4()}">
   <select name="from_account_id">{opts}</select>
@@ -118,7 +118,7 @@ def _journal_html(db, owner_id):
         body = "<tr><td colspan='4' class='muted'>Journal empty — no transactions yet.</td></tr>"
     else:
         body = "\n".join(rows)
-    return f"""<table class="journal">
+    return f"""<table class="journal" data-testid="journal-table">
   <thead><tr><th>Type</th><th>Status</th><th>Time</th><th>ID</th></tr></thead>
   <tbody>{body}</tbody>
 </table>"""
@@ -132,7 +132,7 @@ def _workspace_html(db, owner_id, banner=""):
   <h3>Accounts</h3>
   <div class="accounts">{_accounts_html(db, owner_id)}</div>
   <h3>New Account</h3>
-  <form class="create-form" method="post" hx-post="/ui/accounts" hx-target="#workspace" hx-swap="innerHTML" action="/ui/accounts">
+  <form class="create-form" data-testid="create-form" method="post" hx-post="/ui/accounts" hx-target="#workspace" hx-swap="innerHTML" action="/ui/accounts">
     <input type="hidden" name="owner_id" value="{escape(owner_id)}">
     <input type="hidden" name="idempotency_key" value="ui-ac-{uuid.uuid4()}">
     <select name="asset">{''.join(f'<option>{a}</option>' for a in ASSETS)}</select>
@@ -142,7 +142,7 @@ def _workspace_html(db, owner_id, banner=""):
   <h3>Atomic Swap</h3>
   {_swap_form_html(db, owner_id)}
   <h3>Live Journal <span class="muted">(auto-refresh)</span></h3>
-  <div hx-get="/ui/journal?owner_id={escape(owner_id)}" hx-trigger="every 5s" hx-swap="outerHTML">{_journal_html(db, owner_id)}</div>
+  <div data-testid="journal-refresh" hx-get="/ui/journal?owner_id={escape(owner_id)}" hx-trigger="every 5s" hx-swap="outerHTML">{_journal_html(db, owner_id)}</div>
 </div>"""
 
 
@@ -185,15 +185,15 @@ def render_page():
 </head>
 <body>
 <header>
-  <h1>◆ Crypto Chaos Lab · Wallet</h1>
+  <h1 data-testid="header-title">◆ Crypto Chaos Lab · Wallet</h1>
   <nav class="owners">
-    <button class="owner-btn active" hx-get="/ui/workspace?owner_id=alice" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">alice</button>
-    <button class="owner-btn" hx-get="/ui/workspace?owner_id=bob" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">bob</button>
-    <button class="owner-btn" hx-get="/ui/workspace?owner_id=carol" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">carol</button>
+    <button class="owner-btn active" data-testid="owner-btn-alice" hx-get="/ui/workspace?owner_id=alice" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">alice</button>
+    <button class="owner-btn" data-testid="owner-btn-bob" hx-get="/ui/workspace?owner_id=bob" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">bob</button>
+    <button class="owner-btn" data-testid="owner-btn-carol" hx-get="/ui/workspace?owner_id=carol" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">carol</button>
   </nav>
 </header>
 <main>
-  <div id="workspace" hx-get="/ui/workspace?owner_id=alice" hx-trigger="load" hx-swap="innerHTML"
+  <div id="workspace" data-testid="workspace" hx-get="/ui/workspace?owner_id=alice" hx-trigger="load" hx-swap="innerHTML"
 >
     <div class="panel"><p class="muted">Loading workspace…</p></div>
   </div>

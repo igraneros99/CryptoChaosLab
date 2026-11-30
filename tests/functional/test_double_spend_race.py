@@ -12,6 +12,9 @@ BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
 JWT_SECRET = "dev-only-secret-change-me"
 
 
+CI = os.getenv("CI", "").lower() in ("true", "1", "yes")
+
+
 def _stack_up() -> bool:
     try:
         with urllib.request.urlopen(f"{BASE_URL}/health/ready", timeout=3) as r:
@@ -24,9 +27,11 @@ def _tok(sub: str) -> str:
     return jwt.encode({"sub": sub}, JWT_SECRET, algorithm="HS256")
 
 
-@pytest.mark.skipif(not _stack_up(), reason="Live HAProxy/Postgres stack not running")
+@pytest.mark.skipif(not _stack_up() and not CI, reason="Live HAProxy/Postgres stack not running")
 def test_50_threads_concurrent_withdraw_double_spend_e2e():
     """Fires 50 concurrent HTTP withdrawals against HAProxy -> api-1/api-2 -> PgBouncer -> Postgres 16."""
+    if CI and not _stack_up():
+        pytest.fail("CI=true but stack is not up")
     owner = f"race-user-{uuid4().hex[:8]}"
     with httpx.Client(base_url=BASE_URL, timeout=15.0) as client:
         # Ensure system FEE_POOL exists for BTC

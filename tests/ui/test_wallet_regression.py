@@ -18,40 +18,41 @@ def test_full_flow_deposit_withdraw_swap_overdraft():
         page = browser.new_page()
         page.goto(BASE_URL, timeout=20000)
         with allure.step("Switch to alice workspace"):
-            page.click(".owner-btn >> text=alice")
-            page.wait_for_selector(".panel", timeout=15000)
+            page.get_by_test_id("owner-btn-alice").click()
+            page.wait_for_selector('[data-testid="workspace"]', timeout=15000)
         with allure.step("Create two BTC accounts"):
             for _ in range(2):
-                page.select_option(".create-form select[name=asset]", "BTC")
-                page.fill(".create-form input[name=balance]", "0")
-                page.click(".create-form button[type=submit]")
-                page.wait_for_selector(".account-card", timeout=15000)
-        cards = page.locator(".account-card")
+                page.select_option('[data-testid="create-form"] select[name=asset]', "BTC")
+                page.fill('[data-testid="create-form"] input[name=balance]', "0")
+                page.click('[data-testid="create-form"] button[type=submit]')
+                page.wait_for_selector('[data-testid="account-card"]', timeout=15000)
+        cards = page.get_by_test_id("account-card")
         with allure.step("Deposit 1.5 into the first account"):
             card = cards.first
-            card.locator("form.inline-form >> nth=0 >> input.amt").fill("1.5")
-            card.locator("form.inline-form >> nth=0 >> button").click()
-            page.wait_for_selector(".banner", timeout=15000)
-        cards = page.locator(".account-card")
+            card.locator('[data-testid="tx-form"]').nth(0).locator("input.amt").fill("1.5")
+            card.locator('[data-testid="tx-form"]').nth(0).locator("button").click()
+            page.wait_for_selector('[data-testid="banner"]', timeout=15000)
+        cards = page.get_by_test_id("account-card")
         with allure.step("Withdraw 0.5 from the first account"):
             card = cards.first
-            card.locator("form.inline-form >> nth=1 >> input.amt").fill("0.5")
-            card.locator("form.inline-form >> nth=1 >> button").click()
-            page.wait_for_selector(".banner", timeout=15000)
+            card.locator('[data-testid="tx-form"]').nth(1).locator("input.amt").fill("0.5")
+            card.locator('[data-testid="tx-form"]').nth(1).locator("button").click()
+            page.wait_for_selector('[data-testid="banner"]', timeout=15000)
         with allure.step("Swap 0.25 between two accounts"):
-            page.select_option(".swap-form select[name=from_account_id]", index=0)
-            page.select_option(".swap-form select[name=to_account_id]", index=1)
-            page.fill(".swap-form input.amt >> nth=0", "0.25")
-            page.click(".swap-form button[type=submit]")
-            page.wait_for_selector(".banner", timeout=15000)
+            page.select_option('[data-testid="swap-form"] select[name=from_account_id]', index=0)
+            page.select_option('[data-testid="swap-form"] select[name=to_account_id]', index=1)
+            page.locator('[data-testid="swap-form"] input.amt').nth(0).fill("0.25")
+            page.click('[data-testid="swap-form"] button[type=submit]')
+            page.wait_for_selector('[data-testid="banner"]', timeout=15000)
         with allure.step("Verify overdraft rejection banner on small deposit"):
-            cards = page.locator(".account-card")
+            cards = page.get_by_test_id("account-card")
             small = cards.last
-            small.locator("form.inline-form >> nth=1 >> input.amt").fill("999")
-            small.locator("form.inline-form >> nth=1 >> button").click()
-            page.wait_for_selector(".banner.error", timeout=15000)
+            small.locator('[data-testid="tx-form"]').nth(1).locator("input.amt").fill("999")
+            small.locator('[data-testid="tx-form"]').nth(1).locator("button").click()
+            page.wait_for_selector('[data-testid="banner"].banner.error', timeout=15000)
             assert "Overdraft" in page.content() or "rejected" in page.content().lower()
         with allure.step("Verify journal table shows transactions"):
+            assert page.get_by_test_id("journal-table").is_visible()
             assert "SWAP" in page.content() or "WITHDRAWAL" in page.content() or "DEPOSIT" in page.content()
         browser.close()
 
