@@ -176,6 +176,11 @@ resource "docker_container" "api_1" {
   restart = "unless-stopped"
   name  = "api-1"
   image = docker_image.api.name
+  volumes {
+    host_path      = abspath("${path.module}/../chaos/out")
+    container_path = "/app/chaos/out"
+    read_only      = true
+  }
   env = [
     "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
     "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
@@ -199,6 +204,11 @@ resource "docker_container" "api_2" {
   restart = "unless-stopped"
   name  = "api-2"
   image = docker_image.api.name
+  volumes {
+    host_path      = abspath("${path.module}/../chaos/out")
+    container_path = "/app/chaos/out"
+    read_only      = true
+  }
   env = [
     "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
     "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",

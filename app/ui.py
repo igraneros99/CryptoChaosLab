@@ -190,6 +190,7 @@ def render_page():
 <header>
   <h1 data-testid="header-title">◆ Crypto Chaos Lab · Wallet</h1>
   <nav class="owners">
+    <a href="/ui/mission-control" style="color:#9ad1ff;text-decoration:none">Mission Control</a>
     <button class="owner-btn active" data-testid="owner-btn-alice" hx-get="/ui/workspace?owner_id=alice" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">alice</button>
     <button class="owner-btn" data-testid="owner-btn-bob" hx-get="/ui/workspace?owner_id=bob" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">bob</button>
     <button class="owner-btn" data-testid="owner-btn-carol" hx-get="/ui/workspace?owner_id=carol" hx-target="#workspace" hx-swap="innerHTML" onclick="this.parentNode.querySelectorAll(\'.owner-btn\').forEach(b=>b.classList.remove(\'active\')); this.classList.add(\'active\')">carol</button>
@@ -298,3 +299,265 @@ def post_swap(
 @router.get("/journal", response_class=HTMLResponse)
 def get_journal(owner_id: str = Query("alice"), db: Session = Depends(get_db)):
     return HTMLResponse(_journal_html(db, owner_id))
+
+
+# ---------- Phase A: Mission Control ----------
+import os
+import json
+from datetime import datetime
+from decimal import Decimal as _Decimal
+
+CHAOS_OUT_CANDIDATES = ['/app/chaos/out', 'chaos/out']
+
+
+def _chaos_out():
+    for c in CHAOS_OUT_CANDIDATES:
+        if os.path.isdir(c):
+            return c
+    return 'chaos/out'
+
+
+def _read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def _load_timeline():
+    return _read_json(os.path.join(_chaos_out(), 'timeline.json'), []) or []
+
+
+def _load_k6_metric(path, key='metrics'):
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        return None
+    return data.get('metrics', data)
+
+
+def _fmt_ms(v):
+    return f'{v:.1f} ms' if isinstance(v, (int, float)) else '—'
+
+
+def _fmt_f(v, n=2):
+    return f'{v:.{n}f}' if isinstance(v, (int, float)) else '—'
+
+
+def _status_color(status):
+    return {'PASS': '#7ee0a3', 'FAIL': '#ff9aa8', 'INFO': '#9ad1ff'}.get(status, '#9ad1ff')
+
+
+def _drift_html(db):
+    from sqlalchemy import text
+    try:
+        total = db.execute(text('SELECT COALESCE(SUM(amount), 0) FROM ledger_entries')).scalar()
+    except Exception as e:
+        return f'<span class="muted">drift unavailable: {escape(str(e))}</span>'
+    total = _Decimal(str(total or 0))
+    ok = abs(total) <= _Decimal('0.00000001')
+    cls = 'ok' if ok else 'error'
+    return f'<span class="drift-badge {cls}">SUM(amount) = {total:.12f}</span>'
+
+
+def _pytest_html():
+    s = _read_json(os.path.join(_chaos_out(), 'pytest_summary.json'))
+    if not isinstance(s, dict):
+        return '<p class="muted">pytest summary not available — run `make test-all`.</p>'
+    tests = s.get('tests', 0)
+    failures = s.get('failures', 0)
+    errors = s.get('errors', 0)
+    skipped = s.get('skipped', 0)
+    failed = failures + errors
+    ok = failed == 0
+    return f'''
+<p><strong>{tests}</strong> tests &nbsp;·&nbsp; <span class="{'ok' if ok else 'error'}">{tests - failed - skipped} passed</span>
+&nbsp;·&nbsp; <span class="error">{failed} failed/error</span> &nbsp;·&nbsp; <span class="muted">{skipped} skipped</span></p>'''
+
+
+def _timeline_html():
+    events = _load_timeline()
+    if not events:
+        return '<p class="muted">No chaos timeline yet — run `make chaos-suite`.</p>'
+    rows = []
+    for e in events:
+        ts = e.get('ts', '')
+        try:
+            ts = datetime.fromisoformat(ts.replace('Z', '+00:00')).strftime('%H:%M:%S')
+        except Exception:
+            pass
+        dur = e.get('duration_ms')
+        dur_str = _fmt_ms(dur) if dur is not None else '—'
+        status = e.get('status', 'INFO')
+        rows.append(
+            f'<li><span class="ts">{escape(ts)}</span> '
+            f'<span class="tag" style="color:{_status_color(status)}">[{escape(status)}]</span> '
+            f'<strong>{escape(e.get("phase",""))}</strong> {escape(e.get("event",""))} — '
+            f'{escape(e.get("detail",""))} '
+            f'<span class="muted">({dur_str})</span></li>'
+        )
+    return f'<ol class="timeline">{"".join(rows)}</ol>'
+
+
+def _k6_html():
+    out = _chaos_out()
+    base = _load_k6_metric(os.path.join(out, 'baseline.json'))
+    chaos = _load_k6_metric(os.path.join(out, 'chaos.json'))
+
+    def get(m, path):
+        if not isinstance(m, dict):
+            return None
+        cur = m
+        for p in path:
+            if isinstance(cur, dict):
+                cur = cur.get(p)
+            else:
+                return None
+        return cur
+
+    def rps(m):
+        r = get(m, ['http_reqs', 'rate'])
+        return _fmt_f(r, 1) if r is not None else '—'
+
+    def p95(m):
+        return get(m, ['http_req_duration', 'p(95)'])
+
+    def p99(m):
+        return get(m, ['http_req_duration', 'p(99)'])
+
+    def fails_rate(m):
+        v = get(m, ['http_req_failed', 'value'])
+        return v
+
+    def err_ratio(m):
+        if not isinstance(m, dict):
+            return '—'
+        rf = m.get('http_req_failed') or {}
+        return f'{rf.get("value", 0) * 100:.2f}%' if rf.get('value') is not None else '—'
+
+    bp, cq = p95(base), p95(chaos)
+    b99, c99 = p99(base), p99(chaos)
+    delta_p95 = f'{cq - bp:+.1f} ms' if bp is not None and cq is not None else '—'
+    delta_p99 = f'{c99 - b99:+.1f} ms' if b99 is not None and c99 is not None else '—'
+    return f'''
+<ul class="kv">
+  <li><span>RPS (baseline)</span><strong>{rps(base)}</strong></li>
+  <li><span>RPS (chaos)</span><strong>{rps(chaos)}</strong></li>
+  <li><span>p95 Δ (baseline → chaos)</span><strong>{_fmt_ms(bp)} → {_fmt_ms(cq)} <em>({delta_p95})</em></strong></li>
+  <li><span>p99 Δ</span><strong>{_fmt_ms(b99)} → {_fmt_ms(c99)} <em>({delta_p99})</em></strong></li>
+  <li><span>5xx/failed ratio</span><strong>{err_ratio(chaos)}</strong></li>
+</ul>
+<p class="links"><a href="/ui/k6-report">k6 report</a> · <a href="http://localhost:3000/d/cryptochaoslab-overview?kiosk" target="_blank">Grafana</a> · <a href="http://localhost:5252" target="_blank">Allure</a></p>'''
+
+
+def _secops_html():
+    z = _read_json(os.path.join(_chaos_out(), 'zap_report.json'))
+    if isinstance(z, dict) and z:
+        return f'''
+<ul class="kv">
+  <li><span>ZAP PASS</span><strong>{z.get("pass", "—")}</strong></li>
+  <li><span>ZAP WARN</span><strong>{z.get("warn", "—")}</strong></li>
+  <li><span>ZAP FAIL</span><strong>{z.get("fail", "—")}</strong></li>
+</ul>
+<p class="muted">Run <code>make secops-zap</code> to regenerate.</p>'''
+    return '<p class="muted">ZAP report not present — run <code>make secops-zap</code>.</p>'
+
+
+_SEC_CONTROLS = [
+    'JWT (HS256) validated on every mutating endpoint',
+    'BOLA ownership enforced on accounts & transactions',
+    'Idempotency-Key scoped per owner',
+    'Postgres row locks (SELECT … FOR UPDATE) in ledger writes',
+    'Non-root containers; no hardcoded secrets (env vars)',
+]
+
+
+def _security_controls_html():
+    items = ''.join(f'<li>{escape(c)}</li>' for c in _SEC_CONTROLS)
+    return f'<ul class="controls">{items}</ul>'
+
+
+def _cards_html(db):
+    return f'''
+<section class="card" data-testid="card-functional">
+  <h3>Functional &amp; Concurrency (pytest)</h3>
+  {_pytest_html()}
+  <p>Ledger drift: {_drift_html(db)}</p>
+</section>
+<section class="card" data-testid="card-chaos">
+  <h3>Chaos &amp; Failover Timeline</h3>
+  {_timeline_html()}
+</section>
+<section class="card" data-testid="card-load">
+  <h3>Load &amp; SLO Verdict (k6)</h3>
+  {_k6_html()}
+</section>
+<section class="card" data-testid="card-secops">
+  <h3>SecOps &amp; BOLA (OWASP ZAP + JWT)</h3>
+  {_secops_html()}
+  {_security_controls_html()}
+</section>'''
+
+
+@router.get("/mission-control", response_class=HTMLResponse)
+def get_mission_control():
+    return HTMLResponse(f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission Control — Crypto Chaos Lab</title>
+<script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }}
+  header {{ padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }}
+  h1 {{ font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }}
+  nav a {{ color: #9ad1ff; text-decoration: none; margin-left: 1rem; }}
+  nav a:hover {{ color: #fff; }}
+  main {{ max-width: 1100px; margin: 0 auto; padding: 1.5rem; }}
+  .feed {{ display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill,minmax(480px,1fr)); }}
+  .card {{ background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1rem 1.1rem; }}
+  .card h3 {{ margin: 0 0 .6rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }}
+  .kv {{ list-style: none; padding: 0; margin: 0; font-size: .85rem; }}
+  .kv li {{ display: flex; justify-content: space-between; gap: 1rem; padding: .25rem 0; border-bottom: 1px solid #1e2638; }}
+  .kv li span {{ color: #6b7a99; }}
+  .timeline {{ list-style: none; padding: 0; margin: 0; font-size: .8rem; }}
+  .timeline li {{ padding: .3rem 0; border-bottom: 1px solid #1e2638; }}
+  .ts {{ color: #6b7a99; font-size: .75rem; }}
+  .tag {{ font-weight: 700; font-size: .72rem; }}
+  .muted {{ color: #6b7a99; }}
+  .ok {{ color: #7ee0a3; }} .error {{ color: #ff9aa8; }}
+  .drift-badge {{ font-weight: 700; }}
+  .links {{ margin-top: .6rem; font-size: .85rem; }}
+  .links a {{ color: #9ad1ff; }}
+  .controls {{ padding-left: 1.2rem; font-size: .78rem; color: #c8d2e8; }}
+  .controls li {{ margin: .15rem 0; }}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-testid="mission-title">◆ Crypto Chaos Lab · Mission Control</h1>
+  <nav><a href="/">← Wallet</a></nav>
+</header>
+<main>
+  <div id="mission-feed" data-testid="mission-feed" hx-get="/ui/mission-control/feed" hx-trigger="every 2s" hx-swap="innerHTML">
+    <p class="muted">Loading mission control…</p>
+  </div>
+</main>
+</body>
+</html>''')
+
+
+@router.get("/mission-control/feed", response_class=HTMLResponse)
+def get_mission_control_feed(db: Session = Depends(get_db)):
+    return HTMLResponse(f'<div class="feed">{_cards_html(db)}</div>')
+
+
+@router.get("/k6-report", response_class=HTMLResponse)
+def get_k6_report():
+    path = os.path.join(_chaos_out(), 'k6-chaos-report.html')
+    if os.path.exists(path):
+        with open(path) as f:
+            return HTMLResponse(f.read())
+    return HTMLResponse('<p class="muted">k6 report not present — run `make chaos-suite`.</p>')

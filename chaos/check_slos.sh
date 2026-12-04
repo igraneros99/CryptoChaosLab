@@ -27,7 +27,10 @@ worst = 0.0
 for f in os.listdir(outdir):
     if f.endswith('.json'):
         d = json.load(open(os.path.join(outdir, f)))
-        m = d.get('metrics', {}).get('http_req_duration', {})
+        if not isinstance(d, dict):
+            continue
+        m = d.get('metrics', {})
+        m = m.get('http_req_duration', {}) if isinstance(m, dict) else {}
         p99 = m.get('p(99)') or m.get('p(95)') or m.get('med')
         if p99 is not None:
             worst = max(worst, float(p99))

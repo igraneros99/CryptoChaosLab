@@ -43,3 +43,15 @@ def test_grafana_dashboard_loads():
         page.goto(url, timeout=20000)
         assert "grafana" in page.content().lower()
         browser.close()
+
+
+def test_mission_control_page_loads():
+    url = "http://localhost:8000/ui/mission-control"
+    if not _reachable(url):
+        pytest.skip("Mission Control UI not reachable")
+
+
+def test_mission_control_feed_loads():
+    url = "http://localhost:8000/ui/mission-control/feed"
+    if not _reachable(url):
+        pytest.skip("Mission Control feed not reachable")

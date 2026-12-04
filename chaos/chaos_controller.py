@@ -1,7 +1,36 @@
 #!/usr/bin/env python3
-"""Chaos controller: Toxiproxy latency injection + Red Button kills."""
+"""Chaos controller: Toxiproxy latency injection + Red Button kills.
+
+Appends timestamped JSON events to chaos/out/timeline.json.
+"""
 import json, subprocess, sys, time, os
+from datetime import datetime, timezone
 import urllib.request
+
+TIMELINE = 'chaos/out/timeline.json'
+LATENCY_MARKER = 'chaos/out/.latency_start'
+
+def utcnow_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+def append_timeline(phase, event, detail, duration_ms=None, status='INFO'):
+    os.makedirs('chaos/out', exist_ok=True)
+    events = []
+    try:
+        with open(TIMELINE) as f:
+            events = json.load(f)
+    except Exception:
+        events = []
+    events.append({
+        'ts': utcnow_iso(),
+        'phase': phase,
+        'event': event,
+        'detail': str(detail),
+        'duration_ms': duration_ms,
+        'status': status,
+    })
+    with open(TIMELINE, 'w') as f:
+        json.dump(events, f, indent=2)
 
 TOXIPROXY = 'http://localhost:8474'
 API_1 = 'api-1'
@@ -57,46 +86,85 @@ def wait_ready(seconds=60):
         time.sleep(2)
     return False
 
+def get_sentinel_master():
+    out = subprocess.check_output(['docker', 'exec', 'redis-sentinel-1', 'redis-cli', '-p', '26379', 'SENTINEL', 'get-master-addr-by-name', 'mymaster'], text=True, timeout=10).strip()
+    parts = out.splitlines()
+    if len(parts) >= 2:
+        return f'{parts[0]}:{parts[1]}'
+    return out
+
 def failover_wait(seconds=60):
     deadline = time.time() + seconds
     while time.time() < deadline:
         try:
-            out = subprocess.check_output(['docker', 'exec', 'redis-sentinel-1', 'redis-cli', '-p', '26379', 'SENTINEL', 'master', 'mymaster'], text=True, timeout=10)
-            import re as _re
-            quoted = _re.findall(r'"([^"]+)"', out)
-            new_master = quoted[1] if len(quoted) >= 2 else None
-            if new_master and new_master != 'redis-master':
-                print('[chaos] sentinel reports new master:', out.strip()[:120])
-                return True
-        except Exception as e:
+            master = get_sentinel_master()
+            if master and 'redis-master' not in master and master != 'redis-master:6379':
+                print('[chaos] sentinel reports new master:', master)
+                return True, master
+        except Exception:
             pass
         time.sleep(3)
-    return False
+    return False, None
 
 def main():
     action = sys.argv[1]
     mid = sys.argv[2] if len(sys.argv) > 2 else None
     proxy_id = ensure_proxy()
     if action == 'latency':
-        add_latency(proxy_id, 'db-latency', int(mid or 200))
+        ms = int(mid or 200)
+        add_latency(proxy_id, 'db-latency', ms)
+        os.makedirs('chaos/out', exist_ok=True)
+        with open(LATENCY_MARKER, 'w') as f:
+            f.write(str(time.time()))
+        append_timeline('toxiproxy', 'latency-injected', f'delay_ms={ms}', status='INFO')
     elif action == 'clear-latency':
         remove_latency(proxy_id, 'db-latency')
+        try:
+            start = float(open(LATENCY_MARKER).read().strip())
+            duration_ms = (time.time() - start) * 1000.0
+            detail = f'delay cleared after {duration_ms:.0f} ms'
+        except Exception:
+            duration_ms = None
+            detail = 'delay cleared'
+        try:
+            os.remove(LATENCY_MARKER)
+        except Exception:
+            pass
+        append_timeline('toxiproxy', 'latency-cleared', detail, duration_ms=duration_ms, status='INFO')
     elif action == 'kill-api-1':
+        t0 = time.time()
         docker('kill', API_1)
         ok = wait_ready(60)
-        print(f'[chaos] api-1 killed; failover ready: {ok}')
+        duration_ms = (time.time() - t0) * 1000.0
+        print(f'[chaos] api-1 killed; failover ready: {ok} ({duration_ms:.0f} ms)')
+        append_timeline('api-1', 'kill-api-1',
+                        f'api-1 killed; HAProxy backend readiness: {"OK" if ok else "TIMEOUT"}',
+                        duration_ms=duration_ms, status='PASS' if ok else 'FAIL')
     elif action == 'start-api-1':
+        t0 = time.time()
         subprocess.run(['docker', 'start', API_1], check=False)
         time.sleep(5)
+        duration_ms = (time.time() - t0) * 1000.0
         print('[chaos] api-1 restarted')
+        append_timeline('api-1', 'start-api-1', 'api-1 restarted',
+                        duration_ms=duration_ms, status='INFO')
     elif action == 'kill-redis':
+        t0 = time.time()
         docker('kill', REDIS_MASTER)
-        ok = failover_wait(60)
-        print(f'[chaos] redis-master killed; sentinel failover confirmed: {ok}')
+        ok, promoted = failover_wait(60)
+        duration_ms = (time.time() - t0) * 1000.0
+        print(f'[chaos] redis-master killed; sentinel failover confirmed: {ok} ({duration_ms:.0f} ms)')
+        detail = f'promoted master: {promoted}' if promoted else 'failover timeout'
+        append_timeline('redis', 'kill-redis-master', detail,
+                        duration_ms=duration_ms, status='PASS' if ok else 'FAIL')
     elif action == 'start-redis':
+        t0 = time.time()
         subprocess.run(['docker', 'start', REDIS_MASTER], check=False)
         time.sleep(5)
+        duration_ms = (time.time() - t0) * 1000.0
         print('[chaos] redis-master restarted')
+        append_timeline('redis', 'start-redis-master', 'redis-master restarted',
+                        duration_ms=duration_ms, status='INFO')
     else:
         raise SystemExit(f'unknown action {action}')
 

@@ -1,4 +1,4 @@
-.PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline secops-zap allure-publish
+.PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline secops-zap allure-publish report-html
 
 tofu-check:
 	cd infra && tofu init -backend=false && tofu validate
@@ -15,7 +15,9 @@ test-unit:
 	PYTHONPATH=. .venv/bin/pytest tests/unit -q --tb=short
 
 test-all:
-	PYTHONPATH=. .venv/bin/pytest tests/ -q --tb=short
+	mkdir -p chaos/out
+	PYTHONPATH=. .venv/bin/pytest tests/ -q --tb=short --junitxml=chaos/out/pytest-junit.xml
+	PYTHONPATH=. .venv/bin/python scripts/write_pytest_summary.py
 
 chaos-suite:
 	bash chaos/run_chaos.sh
@@ -26,8 +28,13 @@ prom-check:
 ci-pipeline:
 	bash scripts/ci_pipeline.sh
 
+report-html:
+	PYTHONPATH=. .venv/bin/python scripts/build_html_report.py
+
 secops-zap:
-	docker run --rm --network chaos-net ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://haproxy:8000 -I
+	mkdir -p chaos/out
+	set -o pipefail; docker run --rm --network chaos-net ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://haproxy:8000 -I | tee chaos/out/zap_raw.txt
+	PYTHONPATH=. .venv/bin/python scripts/write_zap_report.py
 
 test-ui-allure:
 	PYTHONPATH=. .venv/bin/pytest tests/ui -q --tb=short --alluredir=allure-results

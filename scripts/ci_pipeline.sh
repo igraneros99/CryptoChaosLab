@@ -75,4 +75,7 @@ with open("chaos/out/metrics.json", "w") as f:
 print("metrics.json written; up metrics:", len(metrics.get("up", [])))
 PY
 
+echo "=== [7/7] make report-html ==="
+make report-html
+
 echo "=== CI PIPELINE PASSED ==="

@@ -8,6 +8,9 @@ cleanup_toxics() {
 }
 trap cleanup_toxics EXIT
 
+export K6_WEB_DASHBOARD=true
+export K6_WEB_DASHBOARD_EXPORT=chaos/out/k6-chaos-report.html
+
 BASE=http://localhost:8000
 
 echo '=== Phase 1: k6 baseline (30 VUs, 20s) ==='
