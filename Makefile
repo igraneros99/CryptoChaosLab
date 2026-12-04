@@ -48,3 +48,23 @@ allure-publish:
 	PYTHONPATH=. .venv/bin/pytest tests/ -q --alluredir=allure-results
 	bash -c 'args=(); for f in $$(find allure-results -type f); do args+=( -F "files[]=@$$f" ); done; curl -sf -X POST "http://localhost:5050/allure-docker-service/send-results?project_id=default" "$${args[@]}" >/dev/null'
 	curl -sf -X GET "http://localhost:5050/allure-docker-service/generate-report?project_id=default" >/dev/null
+
+k8s-up:
+	cd infra/k8s && tofu init && tofu apply -auto-approve
+	kubectl --context kind-cryptochaoslab create namespace cryptochaoslab --dry-run=client -o yaml | kubectl --context kind-cryptochaoslab apply -f -
+
+.PHONY: k8s-up
+
+k8s-down:
+	kubectl --context kind-cryptochaoslab delete namespace cryptochaoslab --ignore-not-found --timeout=120s || true
+	cd infra/k8s && tofu destroy -auto-approve
+
+.PHONY: k8s-down
+
+k8s-build-load:
+	docker build -t cryptochaoslab/api:latest -f app/Dockerfile .
+	docker build -t cryptochaoslab/worker:latest -f app/Dockerfile .
+	kind load docker-image cryptochaoslab/api:latest --name cryptochaoslab
+	kind load docker-image cryptochaoslab/worker:latest --name cryptochaoslab
+
+.PHONY: k8s-build-load

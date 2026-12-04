@@ -1,7 +1,7 @@
 # CryptoChaosLab v2.0 — Cloud-Native, GitOps & BDD Specification
 
 ## 1. Kubernetes Topology (`kind-cryptochaoslab` via OpenTofu + Helm)
-- **Cluster (`infra/k8s/`):** Multi-node `kind` cluster (`1 control-plane + 2 workers`) provisioned with OpenTofu (`tehcyx/kind` + `hashicorp/helm` + `hashicorp/kubernetes`), mapping NodePorts/Ingress to localhost (`8080` API/UI Ingress, `3000` Grafana, `5252` Allure UI, `8081` ArgoCD, `10000` Azurite Blob).
+- **Cluster (`infra/k8s/`):** Multi-node `kind` cluster (`1 control-plane + 2 workers`) provisioned with OpenTofu (`tehcyx/kind` + `hashicorp/helm` + `hashicorp/kubernetes`), mapping NodePorts/Ingress to localhost (`8080` API/UI Ingress, `3000` Grafana, `5252` Allure UI, `8090` ArgoCD, `10000` Azurite Blob).
 - **Application Helm Chart (`charts/crypto-ledger/`):**
   - `api` Deployment (2+ replicas, HPA, PDB, non-root, `/health/live`, `/health/ready`, `/metrics`).
   - `worker` Deployment (1..6 replicas managed by KEDA `ScaledObject` watching Redis Sentinel queue length).

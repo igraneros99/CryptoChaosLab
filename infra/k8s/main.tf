@@ -1,0 +1,67 @@
+terraform {
+  required_version = ">= 1.6.0"
+  required_providers {
+    kind = {
+      source  = "tehcyx/kind"
+      version = "~> 0.2.0"
+    }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = ">= 2.23.0"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = ">= 2.12.0"
+    }
+  }
+}
+
+provider "kind" {}
+
+resource "kind_cluster" "cryptochaoslab" {
+  name           = var.cluster_name
+  wait_for_ready = true
+
+  kind_config {
+    kind        = "Cluster"
+    api_version = "kind.x-k8s.io/v1alpha4"
+
+    node {
+      role = "control-plane"
+
+      extra_port_mappings {
+        container_port = 30080
+        host_port      = 8080
+        protocol       = "TCP"
+      }
+      extra_port_mappings {
+        container_port = 30300
+        host_port      = 3000
+        protocol       = "TCP"
+      }
+      extra_port_mappings {
+        container_port = 30525
+        host_port      = 5252
+        protocol       = "TCP"
+      }
+      extra_port_mappings {
+        container_port = 30890
+        host_port      = 8090
+        protocol       = "TCP"
+      }
+      extra_port_mappings {
+        container_port = 31000
+        host_port      = 10000
+        protocol       = "TCP"
+      }
+    }
+
+    node {
+      role = "worker"
+    }
+
+    node {
+      role = "worker"
+    }
+  }
+}

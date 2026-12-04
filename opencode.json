@@ -44,5 +44,10 @@
         "edit": false
       }
     }
+  },
+  "permission": {
+    "websearch": "deny",
+    "webfetch": "deny",
+    "question": "deny"
   }
 }
