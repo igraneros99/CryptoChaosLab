@@ -16,7 +16,7 @@ _redis_master = None
 
 
 def _sentinel_hosts():
-    raw = os.getenv("REDIS_SENTINEL_HOSTS", "redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379")
+    raw = os.getenv("REDIS_SENTINEL_HOSTS", "ccl-redis-sentinel-1:26379,ccl-redis-sentinel-2:26379,ccl-redis-sentinel-3:26379")
     return [(h.strip().split(":")[0], int(h.strip().split(":")[1])) for h in raw.split(",") if h.strip()]
 
 

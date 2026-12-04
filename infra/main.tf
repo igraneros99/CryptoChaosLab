@@ -15,7 +15,7 @@ resource "docker_network" "chaos_net" {
 
 resource "docker_container" "postgres" {
   restart = "unless-stopped"
-  name  = "postgres"
+  name  = "ccl-postgres"
   image = "postgres:16"
   env = [
     "POSTGRES_DB=ledger",
@@ -39,10 +39,10 @@ resource "docker_container" "postgres" {
 
 resource "docker_container" "pgbouncer" {
   restart = "unless-stopped"
-  name  = "pgbouncer"
+  name  = "ccl-pgbouncer"
   image = "edoburu/pgbouncer:latest"
   env = [
-    "DB_HOST=postgres",
+    "DB_HOST=ccl-postgres",
     "DB_PORT=5432",
     "DB_USER=ledger",
     "DB_PASSWORD=ledger",
@@ -62,7 +62,7 @@ resource "docker_container" "pgbouncer" {
 
 resource "docker_container" "redis_master" {
   restart = "unless-stopped"
-  name  = "redis-master"
+  name  = "ccl-redis-master"
   image = "redis:7"
   command = ["redis-server", "--appendonly", "yes", "--port", "6379"]
   memory     = var.redis_master_memory
@@ -74,9 +74,9 @@ resource "docker_container" "redis_master" {
 
 resource "docker_container" "redis_replica" {
   restart = "unless-stopped"
-  name  = "redis-replica-1"
+  name  = "ccl-redis-replica-1"
   image = "redis:7"
-  command = ["redis-server", "--replicaof", "redis-master", "6379"]
+  command = ["redis-server", "--replicaof", "ccl-redis-master", "6379"]
   memory     = var.redis_replica_memory
   cpu_shares = var.redis_replica_cpu_shares
   networks_advanced {
@@ -87,11 +87,11 @@ resource "docker_container" "redis_replica" {
 
 resource "docker_container" "redis_sentinel_1" {
   restart = "unless-stopped"
-  name  = "redis-sentinel-1"
+  name  = "ccl-redis-sentinel-1"
   image = "redis:7"
   entrypoint = ["sh", "-c"]
   command = [
-    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster ccl-redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
   ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
@@ -103,11 +103,11 @@ resource "docker_container" "redis_sentinel_1" {
 
 resource "docker_container" "redis_sentinel_2" {
   restart = "unless-stopped"
-  name  = "redis-sentinel-2"
+  name  = "ccl-redis-sentinel-2"
   image = "redis:7"
   entrypoint = ["sh", "-c"]
   command = [
-    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster ccl-redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
   ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
@@ -119,11 +119,11 @@ resource "docker_container" "redis_sentinel_2" {
 
 resource "docker_container" "redis_sentinel_3" {
   restart = "unless-stopped"
-  name  = "redis-sentinel-3"
+  name  = "ccl-redis-sentinel-3"
   image = "redis:7"
   entrypoint = ["sh", "-c"]
   command = [
-    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
+    "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster ccl-redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"
   ]
   memory     = var.redis_sentinel_memory
   cpu_shares = var.redis_sentinel_cpu_shares
@@ -135,7 +135,7 @@ resource "docker_container" "redis_sentinel_3" {
 
 resource "docker_container" "toxiproxy" {
   restart = "unless-stopped"
-  name  = "toxiproxy"
+  name  = "ccl-toxiproxy"
   image = "ghcr.io/shopify/toxiproxy:2.12.0"
   memory     = var.toxiproxy_memory
   cpu_shares = var.toxiproxy_cpu_shares
@@ -148,7 +148,7 @@ resource "docker_container" "toxiproxy" {
 
 resource "docker_container" "prometheus" {
   restart = "unless-stopped"
-  name  = "prometheus"
+  name  = "ccl-prometheus"
   image = "prom/prometheus:v2.54.1"
   volumes {
     host_path      = abspath("${path.module}/prometheus/prometheus.yml")
@@ -174,7 +174,7 @@ resource "docker_image" "api" {
 
 resource "docker_container" "api_1" {
   restart = "unless-stopped"
-  name  = "api-1"
+  name  = "ccl-api-1"
   image = docker_image.api.name
   volumes {
     host_path      = abspath("${path.module}/../chaos/out")
@@ -182,8 +182,8 @@ resource "docker_container" "api_1" {
     read_only      = true
   }
   env = [
-    "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
-    "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@ccl-toxiproxy:5432/ledger",
+    "REDIS_SENTINEL_HOSTS=ccl-redis-sentinel-1:26379,ccl-redis-sentinel-2:26379,ccl-redis-sentinel-3:26379",
     "JWT_SECRET=${var.jwt_secret}",
     "ENV=${var.environment}",
   ]
@@ -202,7 +202,7 @@ resource "docker_container" "api_1" {
 
 resource "docker_container" "api_2" {
   restart = "unless-stopped"
-  name  = "api-2"
+  name  = "ccl-api-2"
   image = docker_image.api.name
   volumes {
     host_path      = abspath("${path.module}/../chaos/out")
@@ -210,8 +210,8 @@ resource "docker_container" "api_2" {
     read_only      = true
   }
   env = [
-    "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
-    "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@ccl-toxiproxy:5432/ledger",
+    "REDIS_SENTINEL_HOSTS=ccl-redis-sentinel-1:26379,ccl-redis-sentinel-2:26379,ccl-redis-sentinel-3:26379",
     "JWT_SECRET=${var.jwt_secret}",
     "ENV=${var.environment}",
   ]
@@ -230,12 +230,12 @@ resource "docker_container" "api_2" {
 
 resource "docker_container" "worker_1" {
   restart = "unless-stopped"
-  name  = "worker-1"
+  name  = "ccl-worker-1"
   image = docker_image.api.name
   entrypoint = ["python", "-m", "app.worker"]
   env = [
-    "DATABASE_URL=postgresql+psycopg://ledger:ledger@toxiproxy:5432/ledger",
-    "REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379",
+    "DATABASE_URL=postgresql+psycopg://ledger:ledger@ccl-toxiproxy:5432/ledger",
+    "REDIS_SENTINEL_HOSTS=ccl-redis-sentinel-1:26379,ccl-redis-sentinel-2:26379,ccl-redis-sentinel-3:26379",
     "SETTLEMENT_QUEUE=settlement_jobs",
   ]
   memory     = var.worker_memory
@@ -253,7 +253,7 @@ resource "docker_container" "worker_1" {
 
 resource "docker_container" "haproxy" {
   restart = "unless-stopped"
-  name  = "haproxy"
+  name  = "ccl-haproxy"
   image = "haproxy:2.9"
   env = ["HAPROXY_ADMIN_PASSWORD=admin"]
   memory = var.haproxy_memory
@@ -277,7 +277,7 @@ resource "docker_container" "haproxy" {
 
 resource "docker_container" "grafana" {
   restart = "unless-stopped"
-  name  = "grafana"
+  name  = "ccl-grafana"
   image = "grafana/grafana:10.4.2"
   env = [
     "GF_SECURITY_ADMIN_PASSWORD=admin",
@@ -295,11 +295,6 @@ resource "docker_container" "grafana" {
     container_path = "/etc/grafana/provisioning"
     read_only = true
   }
-  volumes {
-    host_path   = abspath("${path.module}/grafana/dashboards")
-    container_path = "/var/lib/grafana/dashboards"
-    read_only = true
-  }
   networks_advanced { name = docker_network.chaos_net.name }
   healthcheck {
     test = ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || curl -sf http://localhost:3000/api/health"]
@@ -312,7 +307,7 @@ resource "docker_container" "grafana" {
 
 resource "docker_container" "allure" {
   restart = "unless-stopped"
-  name  = "allure"
+  name  = "ccl-allure-api"
   image = "frankescobar/allure-docker-service:latest"
   env = [
     "CHECK_RESULTS_EVERY_SECONDS=3",
@@ -337,7 +332,7 @@ resource "docker_container" "allure" {
 
 resource "docker_container" "allure_ui" {
   restart = "unless-stopped"
-  name  = "allure-ui"
+  name  = "ccl-allure-ui"
   image = "frankescobar/allure-docker-service-ui:latest"
   env = [
     "ALLURE_DOCKER_PUBLIC_API_URL=http://localhost:5050",

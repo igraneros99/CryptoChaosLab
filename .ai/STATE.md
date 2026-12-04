@@ -46,3 +46,10 @@
 - Allure UI: `docker_container.allure_ui` (port 5252), `allure_ui_memory`/`allure_ui_cpu_shares` variables. `make allure-publish` → exit 0 (29 passed; report indexed, UI on 5252).
 - Validation: `make chaos-suite` → exit 0 (SLO 1/2/3 PASS, UI smoke 2 passed). `make secops-zap` → exit 0 (PASS 62, WARN-NEW 6, FAIL 0). `make tofu-check` + `make test-all` → exit 0 (29/29).
 - Docs: `TEST_EXECUTION_REPORT.md` and `ARCHITECTURE_GUIDE.md` written.
+
+## T16 — Phase B: ccl-* container naming + docs (2026-12-03)
+- infra/main.tf, haproxy.cfg, prometheus.yml, chaos/chaos_controller.py, chaos/run_chaos.sh, chaos/check_slos.sh, scripts/setup_toxiproxy.sh, scripts/ci_pipeline.sh, Makefile, app/main.py, app/worker.py, app/ui.py: all container names now `ccl-*`.
+- app/ui.py: zap_report values wrapped in html.escape(); k6 report served from fixed safe path (unchanged).
+- chaos/run_chaos.sh: action names fixed (kill-api-1, start-api-1, kill-redis, start-redis).
+- Docs: README.md rewritten (business impact, 3-command Quickstart, Test & Chaos Matrix, air-gapped local AI workflow); ARCHITECTURE_GUIDE.md rewritten (ccl-* names, real metrics, 3 Mermaid diagrams).
+- Gates: tofu-check exit 0; up exit 0; test-all exit 0 (29 passed); chaos-suite exit 0 (SLO 1/2/3 + UI smoke 2 passed); report-html exit 0.

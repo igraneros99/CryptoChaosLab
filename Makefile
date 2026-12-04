@@ -1,3 +1,5 @@
+SHELL := /bin/bash
+
 .PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline secops-zap allure-publish report-html
 
 tofu-check:
@@ -23,7 +25,7 @@ chaos-suite:
 	bash chaos/run_chaos.sh
 
 prom-check:
-	bash .opencode/skills/prom-audit/check_slos.sh
+	bash chaos/check_slos.sh
 
 ci-pipeline:
 	bash scripts/ci_pipeline.sh
@@ -33,7 +35,7 @@ report-html:
 
 secops-zap:
 	mkdir -p chaos/out
-	set -o pipefail; docker run --rm --network chaos-net ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://haproxy:8000 -I | tee chaos/out/zap_raw.txt
+	set -o pipefail; docker run --rm --network chaos-net ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://ccl-haproxy:8000 -I | tee chaos/out/zap_raw.txt
 	PYTHONPATH=. .venv/bin/python scripts/write_zap_report.py
 
 test-ui-allure:

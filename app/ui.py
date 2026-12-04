@@ -340,6 +340,13 @@ def _fmt_ms(v):
     return f'{v:.1f} ms' if isinstance(v, (int, float)) else '—'
 
 
+def _fmt_dur(d):
+    try:
+        return f'{float(d):.1f}'
+    except Exception:
+        return '—'
+
+
 def _fmt_f(v, n=2):
     return f'{v:.{n}f}' if isinstance(v, (int, float)) else '—'
 
@@ -370,9 +377,19 @@ def _pytest_html():
     skipped = s.get('skipped', 0)
     failed = failures + errors
     ok = failed == 0
+    hist = _read_json(os.path.join(_chaos_out(), 'pytest_history.json'))
+    hist = hist[-5:] if isinstance(hist, list) else []
+    rows = ''.join(
+        f'<li><span class="ts">{escape(str(h.get("timestamp",""))[:19])}</span> '
+        f'<strong>{escape(str(h.get("passed",0)))}</strong>/{escape(str(h.get("tests",0)))} passed, '
+        f'<span class="error">{escape(str(h.get("failed",0)))} failed</span> · {_fmt_dur(h.get("duration",0))}s</li>'
+        for h in reversed(hist)
+    )
+    history_html = f'<ul class="kv">{rows}</ul>' if rows else ''
     return f'''
 <p><strong>{tests}</strong> tests &nbsp;·&nbsp; <span class="{'ok' if ok else 'error'}">{tests - failed - skipped} passed</span>
-&nbsp;·&nbsp; <span class="error">{failed} failed/error</span> &nbsp;·&nbsp; <span class="muted">{skipped} skipped</span></p>'''
+&nbsp;·&nbsp; <span class="error">{failed} failed/error</span> &nbsp;·&nbsp; <span class="muted">{skipped} skipped</span></p>
+<h4>Recent runs</h4>{history_html}'''
 
 
 def _timeline_html():
@@ -455,9 +472,9 @@ def _secops_html():
     if isinstance(z, dict) and z:
         return f'''
 <ul class="kv">
-  <li><span>ZAP PASS</span><strong>{z.get("pass", "—")}</strong></li>
-  <li><span>ZAP WARN</span><strong>{z.get("warn", "—")}</strong></li>
-  <li><span>ZAP FAIL</span><strong>{z.get("fail", "—")}</strong></li>
+  <li><span>ZAP PASS</span><strong>{escape(str(z.get("pass", "—")))}</strong></li>
+  <li><span>ZAP WARN</span><strong>{escape(str(z.get("warn", "—")))}</strong></li>
+  <li><span>ZAP FAIL</span><strong>{escape(str(z.get("fail", "—")))}</strong></li>
 </ul>
 <p class="muted">Run <code>make secops-zap</code> to regenerate.</p>'''
     return '<p class="muted">ZAP report not present — run <code>make secops-zap</code>.</p>'

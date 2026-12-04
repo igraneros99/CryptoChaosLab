@@ -33,8 +33,8 @@ def append_timeline(phase, event, detail, duration_ms=None, status='INFO'):
         json.dump(events, f, indent=2)
 
 TOXIPROXY = 'http://localhost:8474'
-API_1 = 'api-1'
-REDIS_MASTER = 'redis-master'
+API_1 = 'ccl-api-1'
+REDIS_MASTER = 'ccl-redis-master'
 
 def req(method, path, body=None):
     data = json.dumps(body).encode() if body else None
@@ -46,10 +46,10 @@ def req(method, path, body=None):
 
 def ensure_proxy():
     proxies = req('GET', '/proxies')
-    ids = {name: name for name in proxies}
+    ids = {p["name"]: p["name"] for p in proxies if isinstance(p, dict) and "name" in p}
     if 'pgbouncer-latency' not in ids:
         p = req('POST', '/proxies', {'name': 'pgbouncer-latency', 'listen': '0.0.0.0:5432',
-                                     'upstream': 'pgbouncer:5432', 'enabled': True})
+                                     'upstream': 'ccl-pgbouncer:5432', 'enabled': True})
         print(f'[chaos] proxy created: {p["name"]}')
         ids['pgbouncer-latency'] = p['id']
     return ids['pgbouncer-latency']
@@ -77,7 +77,7 @@ def wait_ready(seconds=60):
     deadline = time.time() + seconds
     while time.time() < deadline:
         try:
-            out = subprocess.check_output(['docker', 'exec', 'api-2', 'python', '-c',
+            out = subprocess.check_output(['docker', 'exec', 'ccl-api-2', 'python', '-c',
                                           'import urllib.request; print(urllib.request.urlopen("http://localhost:8000/health/ready", timeout=3).status)'], text=True, timeout=8)
             if '200' in out:
                 return True
@@ -87,7 +87,7 @@ def wait_ready(seconds=60):
     return False
 
 def get_sentinel_master():
-    out = subprocess.check_output(['docker', 'exec', 'redis-sentinel-1', 'redis-cli', '-p', '26379', 'SENTINEL', 'get-master-addr-by-name', 'mymaster'], text=True, timeout=10).strip()
+    out = subprocess.check_output(['docker', 'exec', 'ccl-redis-sentinel-1', 'redis-cli', '-p', '26379', 'SENTINEL', 'get-master-addr-by-name', 'mymaster'], text=True, timeout=10).strip()
     parts = out.splitlines()
     if len(parts) >= 2:
         return f'{parts[0]}:{parts[1]}'
@@ -98,7 +98,7 @@ def failover_wait(seconds=60):
     while time.time() < deadline:
         try:
             master = get_sentinel_master()
-            if master and 'redis-master' not in master and master != 'redis-master:6379':
+            if master and 'ccl-redis-master' not in master and master != 'ccl-redis-master:6379':
                 print('[chaos] sentinel reports new master:', master)
                 return True, master
         except Exception:
@@ -137,7 +137,7 @@ def main():
         ok = wait_ready(60)
         duration_ms = (time.time() - t0) * 1000.0
         print(f'[chaos] api-1 killed; failover ready: {ok} ({duration_ms:.0f} ms)')
-        append_timeline('api-1', 'kill-api-1',
+        append_timeline('ccl-api-1', 'kill-api-1',
                         f'api-1 killed; HAProxy backend readiness: {"OK" if ok else "TIMEOUT"}',
                         duration_ms=duration_ms, status='PASS' if ok else 'FAIL')
     elif action == 'start-api-1':
@@ -146,7 +146,7 @@ def main():
         time.sleep(5)
         duration_ms = (time.time() - t0) * 1000.0
         print('[chaos] api-1 restarted')
-        append_timeline('api-1', 'start-api-1', 'api-1 restarted',
+        append_timeline('ccl-api-1', 'start-api-1', 'api-1 restarted',
                         duration_ms=duration_ms, status='INFO')
     elif action == 'kill-redis':
         t0 = time.time()

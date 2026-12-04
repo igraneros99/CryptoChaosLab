@@ -9,6 +9,6 @@ if echo "$proxies" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.ex
   exit 0
 fi
 curl -sf -X POST "$TOX/proxies" -H 'Content-Type: application/json' \
-  -d "{\"name\":\"$PROXY_NAME\",\"listen\":\"0.0.0.0:5432\",\"upstream\":\"pgbouncer:5432\",\"enabled\":true}"
+  -d "{\"name\":\"$PROXY_NAME\",\"listen\":\"0.0.0.0:5432\",\"upstream\":\"ccl-pgbouncer:5432\",\"enabled\":true}"
 echo
 echo "[toxiproxy] proxy $PROXY_NAME created"

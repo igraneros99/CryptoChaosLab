@@ -9,7 +9,7 @@
   "time": {"from": "now-15m", "to": "now"},
   "timezone": "browser",
   "title": "Crypto Chaos Overview",
-  "uid": "crypto-chaos-overview",
+  "uid": "cryptochaoslab-overview",
   "version": 1,
   "weekStart": "",
   "panels": [

@@ -10,4 +10,4 @@ scrape_configs:
   - job_name: "api"
     metrics_path: /metrics
     static_configs:
-      - targets: ["api-1:8000", "api-2:8000"]
+      - targets: ["ccl-api-1:8000", "ccl-api-2:8000"]

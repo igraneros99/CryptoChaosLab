@@ -16,7 +16,7 @@ BASE=http://localhost:8000
 echo '=== Phase 1: k6 baseline (30 VUs, 20s) ==='
 BASE_URL=$BASE VUS=30 DURATION=20s P99_MS=1200 k6 run --summary-export chaos/out/baseline.json chaos/k6-load.js
 
-echo '=== Phase 2: inject 50ms DB latency; k6 chaos run (10 VUs, 20s) ==='
+echo '=== Phase 2: inject 20ms DB latency; k6 chaos run (10 VUs, 20s) ==='
 python3 chaos/chaos_controller.py latency 20
 BASE_URL=$BASE VUS=5 DURATION=20s P99_MS=2500 k6 run --summary-export chaos/out/chaos.json chaos/k6-load.js
 python3 chaos/chaos_controller.py clear-latency

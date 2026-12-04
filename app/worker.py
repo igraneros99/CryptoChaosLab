@@ -15,7 +15,7 @@ engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} i
 def _resolve_master():
     global _sentinel
     if _sentinel is None:
-        hosts = os.getenv("REDIS_SENTINEL_HOSTS", "redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379")
+        hosts = os.getenv("REDIS_SENTINEL_HOSTS", "ccl-redis-sentinel-1:26379,ccl-redis-sentinel-2:26379,ccl-redis-sentinel-3:26379")
         _sentinel = Sentinel([(h.strip().split(":")[0], int(h.strip().split(":")[1])) for h in hosts.split(",")], socket_timeout=5)
     return _sentinel.master_for(os.getenv("REDIS_SENTINEL_NAME", "mymaster"), socket_timeout=60)
 

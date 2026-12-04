@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from html import escape
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -33,10 +34,18 @@ def fmt_ms(v):
     return f'{v:.1f} ms' if isinstance(v, (int, float)) else '—'
 
 
+def _fmt_dur(d):
+    try:
+        return f'{float(d):.1f}'
+    except Exception:
+        return '—'
+
+
 def main():
     timeline = read_json('chaos/out/timeline.json', []) or []
     metrics = read_json('chaos/out/metrics.json', {}) or {}
     pytest_summary = read_json('chaos/out/pytest_summary.json', {}) or {}
+    pytest_history = read_json('chaos/out/pytest_history.json', []) or []
     baseline = read_json('chaos/out/baseline.json', {}) or {}
     chaos = read_json('chaos/out/chaos.json', {}) or {}
     zap = read_json('chaos/out/zap_report.json', {}) or {}
@@ -66,10 +75,14 @@ def main():
     t_rows = []
     for e in timeline:
         dur = e.get('duration_ms')
+        try:
+            dur_fmt = fmt_ms(float(dur)) if dur is not None else "—"
+        except Exception:
+            dur_fmt = "—"
         t_rows.append(
-            f'<tr><td>{e.get("ts","")}</td><td>{e.get("phase","")}</td><td>{e.get("event","")}</td>'
-            f'<td>{e.get("detail","")}</td><td>{fmt_ms(dur) if dur is not None else "—"}</td>'
-            f'<td>{e.get("status","")}</td></tr>'
+            f'<tr><td>{escape(str(e.get("ts","")))}</td><td>{escape(str(e.get("phase","")))}</td><td>{escape(str(e.get("event","")))}</td>'
+            f'<td>{escape(str(e.get("detail","")))}</td><td>{escape(dur_fmt)}</td>'
+            f'<td>{escape(str(e.get("status","")))}</td></tr>'
         )
     if not t_rows:
         t_rows = ['<tr><td colspan="6">No timeline recorded — run `make chaos-suite`.</td></tr>']
@@ -118,6 +131,10 @@ def main():
       <li><span>Failed/Error</span><strong class="error">{pytest_summary.get("failures", 0) + pytest_summary.get("errors", 0)}</strong></li>
       <li><span>Skipped</span><strong>{pytest_summary.get("skipped", 0)}</strong></li>
       <li><span>Zero-sum drift</span><strong class="{"ok" if isinstance(total_drift, Decimal) and abs(total_drift) <= Decimal("0.00000001") else "error"}">{drift_str}</strong></li>
+    </ul>
+    <h3>Recent pytest runs</h3>
+    <ul class="kv">
+      {''.join(f'<li><span>{escape(str(h.get("timestamp",""))[:19])}</span><strong>{escape(str(h.get("passed",0)))}/{escape(str(h.get("tests",0)))} passed, {escape(str(h.get("failed",0)))} failed, {_fmt_dur(h.get("duration",0))}s</strong></li>' for h in reversed((pytest_history or [])[-5:]))}
     </ul>
   </section>
   <section>
