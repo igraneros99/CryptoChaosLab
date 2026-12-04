@@ -12,7 +12,7 @@ app:
   databaseUrl: "postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger"
   redisSentinelHosts: "crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379"
   redisSentinelName: "mymaster"
-  settlementQueue: "settlement_jobs"
+  settlementQueue: "settlement_queue"
   azureStorageEndpoint: "http://crypto-ledger-azurite:10000/devstoreaccount1"
   azureStorageAccountKey: "Eby8vdM02xNOcqFlqUwJPLlmEAnq0iS2P8yJ2l2vEaM4uJ4yMqK0q3W5d6i7k8l9m0n="
   azureStorageContainer: "audit-snapshots"
@@ -59,3 +59,6 @@ grafana:
 allure:
   image: frankescobar/allure-docker-service:latest
   port: 5050
+
+keda:
+  enabled: true

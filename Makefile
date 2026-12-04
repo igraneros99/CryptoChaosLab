@@ -80,3 +80,15 @@ k8s-deploy:
 k8s-health:
 	kubectl --context kind-cryptochaoslab -n cryptochaoslab get pods -o wide
 	kubectl --context kind-cryptochaoslab -n cryptochaoslab wait --for=condition=ready pod --all --timeout=300s
+
+k8s-test-keda:
+	kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-master -- redis-cli llen settlement_queue || true
+	kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-master -- sh -c 'for i in $$(seq 1 40); do redis-cli lpush settlement_queue "{\"tx_id\":\"keda-test-$i\"}" >/dev/null; done'
+	@echo "Burst pushed: 40 jobs onto settlement_queue"
+	@for i in $$(seq 1 60); do R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "poll $$i: READY=$$R"; [ "$${R:-0}" -ge 2 ] && break; sleep 5; done
+	@READY=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}'); echo "Scale-out check: READY=$$READY"; [ "$${READY:-0}" -ge 2 ] && echo "PASS: scale-out > 1" || { echo "FAIL: expected READY>=2"; exit 1; }
+	@echo "Waiting for queue drain and scale-in..."
+	@for i in $$(seq 1 150); do L=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-master -- redis-cli llen settlement_queue 2>/dev/null); R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "drain $$i: queue=$$L READY=$$R"; [ "$${L:-1}" = "0" ] && [ "$${R:-0}" = "1" ] && break; sleep 5; done
+	@R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}'); echo "Scale-in check: READY=$$R"; [ "$${R:-0}" = "1" ] && echo "PASS: scaled back to 1" || { echo "FAIL: expected READY=1"; exit 1; }
+
+.PHONY: k8s-test-keda

@@ -18,6 +18,16 @@ terraform {
 
 provider "kind" {}
 
+provider "kubernetes" {
+  context = "kind-cryptochaoslab"
+}
+
+provider "helm" {
+  kubernetes {
+    config_path = "~/.kube/config"
+  }
+}
+
 resource "kind_cluster" "cryptochaoslab" {
   name           = var.cluster_name
   wait_for_ready = true
@@ -64,4 +74,14 @@ resource "kind_cluster" "cryptochaoslab" {
       role = "worker"
     }
   }
+}
+
+resource "helm_release" "keda" {
+  name             = "keda"
+  repository       = "kedacore"
+  chart            = "keda"
+  namespace        = "keda"
+  create_namespace = true
+  wait             = true
+  timeout          = 300
 }
