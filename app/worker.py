@@ -1,5 +1,6 @@
 import os, json, time
 from decimal import Decimal
+from app.storage import upload_snapshot
 from redis.sentinel import Sentinel
 from sqlalchemy import create_engine, text
 
@@ -62,6 +63,29 @@ def process(job):
         return {"tx_id": tx_id, "status": "FLAGGED"}
 
 
+def archive_batch(tx_id, result):
+    try:
+        with engine.begin() as conn:
+            row = conn.execute(text("SELECT id, status FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
+            agg = conn.execute(text("SELECT COALESCE(SUM(amount),0), COUNT(*) FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).first()
+            drift = abs(Decimal(str(agg[0] if agg else 0)))
+            snapshot = {
+                "tx_id": tx_id,
+                "status": row[1] if row else None,
+                "total_amount": str(agg[0] if agg else 0),
+                "entry_count": int(agg[1]) if agg else 0,
+                "drift": str(drift),
+                "result": result,
+                "timestamp": time.time(),
+            }
+            name = upload_snapshot(snapshot)
+            print(f"[worker] archived snapshot {name} (drift={drift})")
+            return name
+    except Exception as e:
+        print(f"[worker] archival failed: {e}")
+        return None
+
+
 def run():
     while True:
         try:
@@ -75,6 +99,8 @@ def run():
             print(f"Processing settlement job: {job}")
             result = process(job)
             print(f"Completed: {result}")
+            if result.get("tx_id") and result.get("status") in ("SETTLED",):
+                archive_batch(result["tx_id"], result)
         except Exception as e:
             print(f"Worker error: {e}")
             try:

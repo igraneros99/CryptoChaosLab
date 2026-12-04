@@ -64,7 +64,19 @@ k8s-down:
 k8s-build-load:
 	docker build -t cryptochaoslab/api:latest -f app/Dockerfile .
 	docker build -t cryptochaoslab/worker:latest -f app/Dockerfile .
-	kind load docker-image cryptochaoslab/api:latest --name cryptochaoslab
-	kind load docker-image cryptochaoslab/worker:latest --name cryptochaoslab
+	@for img in cryptochaoslab/api:latest cryptochaoslab/worker:latest; do \
+	  for node in $$(kind get nodes --name cryptochaoslab); do \
+	    docker save $$img | docker exec -i $$node ctr --namespace=k8s.io images import --digests --snapshotter=overlayfs - ; \
+	  done ; \
+	done
 
 .PHONY: k8s-build-load
+
+k8s-deploy:
+	helm upgrade --install crypto-ledger charts/crypto-ledger --namespace cryptochaoslab --create-namespace --kube-context kind-cryptochaoslab --wait --timeout 5m
+
+.PHONY: k8s-deploy
+
+k8s-health:
+	kubectl --context kind-cryptochaoslab -n cryptochaoslab get pods -o wide
+	kubectl --context kind-cryptochaoslab -n cryptochaoslab wait --for=condition=ready pod --all --timeout=300s

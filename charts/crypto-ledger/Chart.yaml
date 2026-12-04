@@ -1,0 +1,6 @@
+apiVersion: v2
+name: crypto-ledger
+description: Double-Entry Crypto Custody Ledger — API, Worker, Postgres/PgBouncer, Redis Sentinel, Azurite, Prometheus, Grafana, Allure
+type: application
+version: 0.2.0
+appVersion: "2.0.0"

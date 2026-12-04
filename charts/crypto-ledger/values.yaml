@@ -1,0 +1,61 @@
+replicaCount:
+  api: 2
+  worker: 1
+
+image:
+  repository: cryptochaoslab/api
+  workerRepository: cryptochaoslab/worker
+  tag: latest
+  pullPolicy: IfNotPresent
+
+app:
+  databaseUrl: "postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger"
+  redisSentinelHosts: "crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379"
+  redisSentinelName: "mymaster"
+  settlementQueue: "settlement_jobs"
+  azureStorageEndpoint: "http://crypto-ledger-azurite:10000/devstoreaccount1"
+  azureStorageAccountKey: "Eby8vdM02xNOcqFlqUwJPLlmEAnq0iS2P8yJ2l2vEaM4uJ4yMqK0q3W5d6i7k8l9m0n="
+  azureStorageContainer: "audit-snapshots"
+  jwtSecret: "dev-only-secret-change-me"
+
+postgres:
+  image: postgres:16
+  host: crypto-ledger-postgres
+  port: 5432
+  database: ledger
+  user: ledger
+  password: ledger
+  service:
+    port: 5432
+
+pgbouncer:
+  image: edoburu/pgbouncer:latest
+  service:
+    port: 5432
+
+redis:
+  image: redis:7-alpine
+  master:
+    servicePort: 6379
+  replica:
+    servicePort: 6379
+  sentinels: 3
+  sentinelServicePort: 26379
+
+azurite:
+  image: mcr.microsoft.com/azure-storage/azurite:latest
+  port: 10000
+
+prometheus:
+  image: prom/prometheus:v2.53.0
+  port: 9090
+
+grafana:
+  image: grafana/grafana:11.2.2
+  port: 3000
+  adminUser: admin
+  adminPassword: admin
+
+allure:
+  image: frankescobar/allure-docker-service:latest
+  port: 5050

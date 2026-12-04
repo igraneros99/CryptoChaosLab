@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 WORKDIR /srv
 
-RUN groupadd --system app && useradd --system --gid app app
+RUN groupadd --gid 1000 app && useradd --uid 1000 --gid 1000 --no-create-home app
 
 COPY app/requirements.txt /srv/requirements.txt
 RUN pip install --no-cache-dir -r /srv/requirements.txt
