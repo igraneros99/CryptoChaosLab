@@ -85,3 +85,26 @@ resource "helm_release" "keda" {
   wait             = true
   timeout          = 300
 }
+
+resource "helm_release" "chaos_mesh" {
+  name             = "chaos-mesh"
+  repository       = "chaos-mesh/chaos-mesh"
+  chart            = "chaos-mesh"
+  namespace        = "chaos-mesh"
+  create_namespace = true
+  wait             = true
+  timeout          = 300
+
+  set {
+    name  = "chaosDaemon.runtime"
+    value = "containerd"
+  }
+  set {
+    name  = "chaosDaemon.socketPath"
+    value = "/run/containerd/containerd.sock"
+  }
+  set {
+    name  = "dashboard.create"
+    value = "false"
+  }
+}

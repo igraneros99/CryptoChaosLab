@@ -92,3 +92,8 @@ k8s-test-keda:
 	@R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}'); echo "Scale-in check: READY=$$R"; [ "$${R:-0}" = "1" ] && echo "PASS: scaled back to 1" || { echo "FAIL: expected READY=1"; exit 1; }
 
 .PHONY: k8s-test-keda
+
+k8s-chaos-suite:
+	.venv/bin/python scripts/k8s_chaos_suite.py
+
+.PHONY: k8s-chaos-suite
