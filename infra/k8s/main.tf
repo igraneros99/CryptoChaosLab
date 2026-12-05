@@ -108,3 +108,37 @@ resource "helm_release" "chaos_mesh" {
     value = "false"
   }
 }
+
+resource "helm_release" "argocd" {
+  name             = "argocd"
+  repository       = "argo/argo-cd"
+  namespace        = "argocd"
+  create_namespace = true
+  wait             = true
+  timeout          = 300
+
+  set {
+    name  = "server.service.type"
+    value = "NodePort"
+  }
+  set {
+    name  = "server.service.nodePortHttp"
+    value = "30890"
+  }
+  set {
+    name  = "configs.params.\"server.insecure\""
+    value = "true"
+  }
+  set {
+    name  = "dex.enabled"
+    value = "false"
+  }
+  set {
+    name  = "notifications.enabled"
+    value = "false"
+  }
+  set {
+    name  = "applicationSet.enabled"
+    value = "false"
+  }
+}
