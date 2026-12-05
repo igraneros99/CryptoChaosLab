@@ -17,7 +17,7 @@ spec:
   triggers:
     - type: redis
       metadata:
-        address: crypto-ledger-redis-master-0.crypto-ledger-redis-master.cryptochaoslab.svc.cluster.local:6379
+        address: crypto-ledger-redis-replica.cryptochaoslab.svc.cluster.local:6379
         listName: {{ .Values.app.settlementQueue | quote }}
         listLength: "5"
 {{- end }}

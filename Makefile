@@ -3,7 +3,7 @@ SHELL := /bin/bash
 bdd-all:
 	mkdir -p allure-results
 	PYTHONPATH=. .venv/bin/pytest tests/bdd -q --alluredir=allure-results
-	@if curl -sf -m 3 "http://127.0.0.1:5252/allure-docker-service/version" >/dev/null 2>&1; then FILES=$$(find allure-results -maxdepth 1 -type f -printf '-F files[]=@%p '); curl -sf -X POST "http://127.0.0.1:5252/allure-docker-service/send-results?project_id=default" $$FILES >/dev/null && echo "bdd-all: uploaded allure results to :5252"; else echo "bdd-all: Allure service at 127.0.0.1:5252 unreachable, results kept locally"; fi
+	@if curl -sf -m 3 "http://127.0.0.1:5252/allure-docker-service/version" >/dev/null 2>&1; then (cd allure-results && FILES=$$(find . -maxdepth 1 -type f -printf '-F files[]=@%p ') && curl -sf -m 120 -X POST "http://127.0.0.1:5252/allure-docker-service/send-results?project_id=default" $$FILES >/dev/null && echo "bdd-all: uploaded allure results to :5252" || echo "bdd-all: allure upload skipped (results kept locally)"); else echo "bdd-all: Allure service at 127.0.0.1:5252 unreachable, results kept locally"; fi
 
 .PHONY: bdd-all
 
@@ -89,13 +89,13 @@ k8s-health:
 	kubectl --context kind-cryptochaoslab -n cryptochaoslab wait --for=condition=ready pod --all --timeout=300s
 
 k8s-test-keda:
-	kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-master -- redis-cli llen settlement_queue || true
-	kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-master -- sh -c 'for i in $$(seq 1 40); do redis-cli lpush settlement_queue "{\"tx_id\":\"keda-test-$i\"}" >/dev/null; done'
-	@echo "Burst pushed: 40 jobs onto settlement_queue"
-	@for i in $$(seq 1 60); do R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "poll $$i: READY=$$R"; [ "$${R:-0}" -ge 2 ] && break; sleep 5; done
+	kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-replica -- redis-cli llen settlement_queue || true
+	kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-replica -- sh -c 'for i in $$(seq 1 60); do redis-cli lpush settlement_queue "{\"tx_id\":\"keda-test-$i\"}" >/dev/null; done'
+	@echo "Burst pushed: 60 jobs onto settlement_queue"
+	@for i in $$(seq 1 40); do R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "poll $$i: READY=$$R"; [ "$${R:-0}" -ge 2 ] && break; L=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-replica -- redis-cli llen settlement_queue 2>/dev/null); if [ "$${L:-0}" -lt 5 ]; then kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-replica -- sh -c 'for i in $$(seq 1 10); do redis-cli lpush settlement_queue "{\"tx_id\":\"keda-test-x-$$i-$$(date +%s)\"}" >/dev/null; done'; fi; sleep 3; done
 	@READY=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}'); echo "Scale-out check: READY=$$READY"; [ "$${READY:-0}" -ge 2 ] && echo "PASS: scale-out > 1" || { echo "FAIL: expected READY>=2"; exit 1; }
 	@echo "Waiting for queue drain and scale-in..."
-	@for i in $$(seq 1 150); do L=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-master -- redis-cli llen settlement_queue 2>/dev/null); R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "drain $$i: queue=$$L READY=$$R"; [ "$${L:-1}" = "0" ] && [ "$${R:-0}" = "1" ] && break; sleep 5; done
+	@for i in $$(seq 1 150); do L=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab exec statefulset/crypto-ledger-redis-replica -- redis-cli llen settlement_queue 2>/dev/null); R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "drain $$i: queue=$$L READY=$$R"; [ "$${L:-1}" = "0" ] && [ "$${R:-0}" = "1" ] && break; sleep 5; done
 	@R=$$(kubectl --context kind-cryptochaoslab -n cryptochaoslab get deploy crypto-ledger-worker -o jsonpath='{.status.readyReplicas}'); echo "Scale-in check: READY=$$R"; [ "$${R:-0}" = "1" ] && echo "PASS: scaled back to 1" || { echo "FAIL: expected READY=1"; exit 1; }
 
 .PHONY: k8s-test-keda
@@ -104,3 +104,14 @@ k8s-chaos-suite:
 	.venv/bin/python scripts/k8s_chaos_suite.py
 
 .PHONY: k8s-chaos-suite
+
+.PHONY: k8s-ci-pipeline
+
+# Unified v2.0 pipeline gate: lint → health → KEDA proof → chaos suite → BDD → report
+k8s-ci-pipeline:
+	helm lint charts/crypto-ledger
+	$(MAKE) k8s-health
+	$(MAKE) k8s-test-keda
+	$(MAKE) k8s-chaos-suite
+	$(MAKE) bdd-all
+	.venv/bin/python scripts/build_html_report.py

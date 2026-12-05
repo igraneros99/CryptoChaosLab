@@ -494,8 +494,79 @@ def _security_controls_html():
     return f'<ul class="controls">{items}</ul>'
 
 
+
+def _kubectl(args, timeout=6):
+    import subprocess
+    try:
+        r = subprocess.run(["kubectl", "--context", "kind-cryptochaoslab", *args],
+                           capture_output=True, text=True, timeout=timeout)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _keda_status():
+    out = _kubectl(["-n", "cryptochaoslab", "get", "scaledobject", "crypto-ledger-worker",
+                    "-o", "jsonpath={.status.currentReplicaCount}|{.status.conditions[0].type}|{.status.conditions[0].status}"])
+    if not out:
+        out = _kubectl(["-n", "cryptochaoslab", "get", "scaledobject", "crypto-ledger-worker", "-o", "simple"])
+        return {"phase": "unknown", "detail": out or "ScaledObject not found / kubectl unavailable"}
+    parts = out.split("|")
+    return {"phase": "ready" if len(parts) >= 3 else "unknown", "detail": out}
+
+
+def _chaos_mesh_status():
+    out = _kubectl(["-n", "cryptochaoslab", "get", "networkchaos", "podchaos", "-o", "name"])
+    cr_out = _kubectl(["get", "crd", "networkchaos.chaos-mesh.io", "-o", "name"])
+    chaos_found = bool(out)
+    return {"enabled": bool(cr_out), "active": len([l for l in out.splitlines() if l.strip()]) if out else 0,
+            "detail": out or "no active NetworkChaos/PodChaos"}
+
+
+def _azurite_blob_count():
+    try:
+        from app.storage import _client, CONTAINER
+        container = _client().get_container_client(CONTAINER)
+        count = sum(1 for _ in container.list_blobs())
+        return count
+    except Exception as e:
+        return None
+
+
+def _k8s_telemetry_html(db):
+    pods = _kubectl(["-n", "cryptochaoslab", "get", "pods", "-o", "jsonpath={.items[*].status.phase}"])
+    pod_counts = {}
+    for p in pods.split():
+        pod_counts[p] = pod_counts.get(p, 0) + 1
+    ready = pod_counts.get("Running", 0)
+    total = sum(pod_counts.values())
+    keda = _keda_status()
+    chaos = _chaos_mesh_status()
+    blobs = _azurite_blob_count()
+    from sqlalchemy import text
+    try:
+        total_drift = db.execute(text('SELECT COALESCE(SUM(amount), 0) FROM ledger_entries')).scalar()
+        total_drift = _Decimal(str(total_drift or 0))
+        inv_ok = abs(total_drift) <= _Decimal('0.00000001')
+        invariant = f'<span class="{"ok" if inv_ok else "error"}">SUM(amount)={total_drift:.12f} ✓</span>' if inv_ok else f'<span class="error">SUM(amount)={total_drift:.12f} ✗</span>'
+    except Exception as e:
+        invariant = f'<span class="muted">invariant unavailable: {escape(str(e))}</span>'
+    return f'''
+<ul class="kv">
+  <li><span>Pods (cryptochaoslab)</span><strong>{ready}/{total} Running{f" ({pod_counts})" if pod_counts else ""}</strong></li>
+  <li><span>KEDA ScaledObject</span><strong>{escape(str(keda["phase"]))} · <span class="muted">{escape(str(keda["detail"]))}</span></strong></li>
+  <li><span>Chaos Mesh</span><strong>{"ready" if chaos["enabled"] else "unavailable"} · {chaos["active"]} active chaos</strong></li>
+  <li><span>Azurite audit-snapshots</span><strong>{blobs if blobs is not None else "unavailable"} blobs</strong></li>
+  <li><span>Double-entry invariant</span><strong>{invariant}</strong></li>
+</ul>'''
+
+
 def _cards_html(db):
     return f'''
+<section class="card" data-testid="card-k8s">
+  <h3>Cloud-Native Telemetry (K8s / KEDA / Chaos Mesh / Azurite)</h3>
+  {_k8s_telemetry_html(db)}
+</section>
 <section class="card" data-testid="card-functional">
   <h3>Functional &amp; Concurrency (pytest)</h3>
   {_pytest_html()}

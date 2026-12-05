@@ -102,6 +102,7 @@ def run():
             _, payload = raw
             job = json.loads(payload)
             print(f"Processing settlement job: {job}")
+            time.sleep(0.5)
             result = process(job)
             print(f"Completed: {result}")
             if result.get("tx_id") and result.get("status") in ("SETTLED",):

@@ -1,65 +1,99 @@
-# CryptoChaosLab — HA & Chaos Engineering Lab
+# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v2.0)
 
-A 1:1 High-Availability and Chaos Engineering lab for a **double-entry crypto custody ledger**, provisioned entirely with OpenTofu (`infra/`) and exercised by k6 load tests, Prometheus SLO assertions, Playwright UI smoke tests, and OWASP ZAP — designed to prove that **correctness, latency, and availability hold under live concurrency races, network latency, node crashes, and adversarial attacks** at the level a regulated fintech custody system requires.
+Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster: Helm chart `charts/crypto-ledger`, KEDA `ScaledObject` autoscaling of the audit worker on `settlement_queue`, Chaos Mesh `NetworkChaos`/`PodChaos`, ArgoCD GitOps sync, `pytest-bdd` + Page Object Model + Allure, and Azurite Blob Storage snapshot archival — all orchestrated through OpenTofu and a single `make k8s-ci-pipeline` gate.
 
-## Business Impact
+> v2.0.0 — Cloud-Native + GitOps + BDD. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
 
-Every deposit, withdrawal, and swap is an atomic double-entry ledger transaction. When a node dies mid-payment or a network degrades, customers see the same promise: **no lost money, no double-spends, no stale balances**. This lab continuously verifies that promise end-to-end — unit tests for the ledger, k6 for p95/p99 latency under load, Red Button kills for failover, an async audit worker for settlement, and ZAP for the public HTTP surface. The result is an evidence-backed confidence that a re-deployed stack — not just a happy-path one — can keep money correct.
-
-## Quickstart (3 commands)
+## Quickstart
 
 ```bash
-make up          # deploy the full stack (ccl-* containers on chaos-net)
-make chaos-suite # k6 + Toxiproxy latency + Red Button kills + SLO assertions
-make report-html # render the mission-control report
+make k8s-up            # OpenTofu: kind multi-node cluster (kind-cryptochaoslab) + namespace
+make k8s-deploy        # Helm chart into cryptochaoslab namespace
+make k8s-health        # wait for all pods ready
+make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (the v2.0 gate)
 ```
 
-Then open:
-- **Mission Control UI:** http://localhost:8000/ui/mission-control
-- **Allure reports (UI):** http://localhost:5252
-- **Grafana dashboard:** http://localhost:3000/d/cryptochaoslab-overview?kiosk
-- **Offline report (always):** `reports/latest_report.html`
+## v2.0 Make targets
 
-## Test & Chaos Matrix
-
-| Suite | What it proves | Production risk | Evidence |
-|---|---|---|---|
-| `make test-all` (31 tests) | Double-entry correctness, idempotency, BOLA/IDOR, double-spend races under concurrency | Lost money / double-spend under load | `tests/unit`, `tests/functional`, `tests/secops`, `tests/ui` |
-| `make chaos-suite` (k6 + Toxiproxy) | Latency and availability under injected 20ms DB latency | Network/dependency degradation | k6 p95/p99, 5xx ratio < 0.5% |
-| Red Button `ccl-api-1` kill | HAProxy failover to `ccl-api-2` (HAProxy healthcheck isolation) | Single API node crash | Playwright smoke + SLO 1 |
-| Red Button `ccl-redis-master` kill | Redis Sentinel quorum promotion | Master Redis node crash | Sentinel failover + SLO 2 |
-| `make secops-zap` (OWASP ZAP) | Security posture of the public HTTP surface | Adversarial access / injection | PASS 62, WARN 6, FAIL 0 |
-
-## Air-Gapped Local AI Engineering Workflow
-
-This lab runs fully inside a local, air-gapped environment — no external cloud AI APIs — which suits regulated fintech environments where data must never leave the boundary:
-
-- **Local LLMs** — engineering work is performed by the `opencode` CLI against local models, not hosted APIs.
-- **Separate `builder` and zero-baseline `auditor` agents** — builders implement from `.ai/SPEC.md`; auditors review against the spec with no prior assumptions, keeping review honest.
-- **Spec/State contracts** — `.ai/SPEC.md` is the source of truth for HA topology and domain invariants; `.ai/STATE.md` records verified progress and is compressed by `context-keeper` on milestone passes.
-
-## Tech Stack
-
-OpenTofu (`kreuzwerker/docker`), FastAPI (Python 3.12, non-root), PostgreSQL 16 + PgBouncer, Redis Sentinel (3 sentinels, quorum 2), HAProxy, Prometheus + Grafana, Toxiproxy, k6, Playwright, OWASP ZAP, Allure.
-
-## Ports & URLs
-
-| Service | URL |
+| Target | What it proves |
 |---|---|
-| Wallet UI (via HAProxy) | http://localhost:8000/ |
-| HAProxy admin | http://localhost:8404/ |
-| Grafana | http://localhost:3000/ |
-| Allure UI | http://localhost:5252/ |
-| Prometheus | http://localhost:9090/ |
-| Toxiproxy admin | http://localhost:8474/ |
+| `make k8s-up` | kind cluster + namespace provisioning |
+| `make k8s-deploy` | Helm chart deploy (`charts/crypto-ledger`) into `cryptochaoslab` |
+| `make k8s-health` | All pods Running/Ready |
+| `make k8s-test-keda` | KEDA scale-out & scale-in on `settlement_queue` (Redis trigger) |
+| `make k8s-chaos-suite` | Chaos Mesh (NetworkChaos 20ms, PodChaos kills) + SLO assertions |
+| `make bdd-all` | `pytest-bdd` features + POM + Allure upload to :5252 |
+| `make k8s-ci-pipeline` | All of the above, end-to-end, before any release |
+| `make report-html` | Rebuild `reports/chaos_validation_report.html` |
 
-## Repo Layout
+## Endpoints
+
+| Service | URL / Port |
+|---|---|
+| Wallet / Mission Control UI | http://localhost:8080/ui/mission-control |
+| Prometheus | http://localhost:30900 |
+| Grafana | http://localhost:3000 |
+| Allure UI | http://localhost:5252 |
+| ArgoCD | http://localhost:8090 |
+| Azurite (audit-snapshots) | http://localhost:10000/devstoreaccount1 |
+
+## Architecture (Mermaid)
+
+```mermaid
+flowchart LR
+  subgraph kind-cryptochaoslab
+    A[crypto-ledger-api] -->|REST/JWT| B[postgres-pgbouncer]
+    W[crypto-ledger-worker] -->|dequeue| R[redis master]
+    W -->|audit snapshots| Z[azurite]
+    R -->|trigger scaledobject| KEDA[KEDA ScaledObject]
+    A --> R
+    A --> Z
+    KEDA -.scale-to-zero/1..6.-. W
+    Chaos[Chaos Mesh] -.NetworkChaos/PodChaos.-. A
+  end
+  Browser --> A
+  Argo[ArgoCD GitOps] -.sync.-. kind-cryptochaoslab
+  Grafana --> A
+  Grafana --> Chaos
+  Allure[Allure UI :5252] --> BDD[pytest-bdd + POM]
+```
+
+## GitOps sequence
+
+```mermaid
+sequenceDiagram
+  participant Dev
+  participant Git
+  participant Argo as ArgoCD
+  participant Helm as Helm chart
+  participant NS as cryptochaoslab
+  Dev->>Git: push charts/crypto-ledger
+  Argo->>Git: poll / watch
+  Argo->>Helm: apply CRDs + manifests
+  Helm->>NS: rollout (api/worker/postgres/redis/azurite/prometheus)
+  Note over NS: KEDA ScaledObject on settlement_queue
+  Note over NS: Chaos Mesh NetworkChaos 20ms, PodChaos kills
+```
+
+## BDD + POM + Allure
+
+- `tests/bdd/` — Gherkin `.feature` files with `pytest-bdd` step definitions and a strict Page Object Model under `tests/bdd/pages/`.
+- `allure-results` uploaded to Allure UI at http://localhost:5252.
+
+## Double-entry invariants
+
+- `SUM(entries.amount) == 0` per transaction and globally, enforced via `SELECT ... FOR UPDATE` in canonical UUID order.
+- `DECIMAL(36, 18)` precision; FEE_POOL balances track system fees.
+- Idempotency-Key scoped per owner; UUID-ordered row locks avoid deadlocks.
+
+## Repo layout
 
 ```
-infra/      OpenTofu (main.tf, variables.tf, outputs.tf, haproxy.cfg, grafana/, prometheus/, config/)
-app/        FastAPI ledger (Dockerfile, models.py, ledger.py, main.py, ui.py, worker.py)
-chaos/      k6-load.js, chaos_controller.py, check_slos.sh, run_chaos.sh
-tests/      unit/, functional/ (accounting, BOLA/IDOR, double-spend race), ui/ (Playwright)
-scripts/    ci_pipeline.sh, setup_toxiproxy.sh, run-night-shift.sh
-reports/    generated HTML reports (gitignored)
+infra/      OpenTofu for kind cluster + namespace (k8s/)
+charts/     crypto-ledger Helm chart (values.yaml, templates, _helpers.tpl)
+chaos/      k6, chaos_controller, check_slos.sh, run_chaos.sh, k8s/ manifests
+app/        FastAPI ledger (Dockerfile, models.py, ledger.py, main.py, ui.py, worker.py, storage.py)
+scripts/    build_html_report.py, k8s_chaos_suite.py, ci_pipeline.sh, write_pytest_summary.py
+tests/      unit/, functional/, bdd/ (Gherkin + POM), ui/
+reports/    generated reports
 ```
