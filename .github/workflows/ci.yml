@@ -16,7 +16,7 @@ jobs:
           python-version: '3.12'
       - run: pip install ruff pytest
       - run: ruff check .
-      - run: pytest tests/unit -q || pytest -m "not integration" -q
+      - run: pytest tests/unit -q
 
   helm-lint:
     runs-on: ubuntu-latest

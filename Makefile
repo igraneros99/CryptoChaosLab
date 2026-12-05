@@ -1,5 +1,12 @@
 SHELL := /bin/bash
 
+bdd-all:
+	mkdir -p allure-results
+	PYTHONPATH=. .venv/bin/pytest tests/bdd -q --alluredir=allure-results
+	@if curl -sf -m 3 "http://127.0.0.1:5252/allure-docker-service/version" >/dev/null 2>&1; then FILES=$$(find allure-results -maxdepth 1 -type f -printf '-F files[]=@%p '); curl -sf -X POST "http://127.0.0.1:5252/allure-docker-service/send-results?project_id=default" $$FILES >/dev/null && echo "bdd-all: uploaded allure results to :5252"; else echo "bdd-all: Allure service at 127.0.0.1:5252 unreachable, results kept locally"; fi
+
+.PHONY: bdd-all
+
 .PHONY: tofu-check test-ui-allure test-ui-smoke up down test-unit test-all chaos-suite prom-check ci-pipeline secops-zap allure-publish report-html
 
 tofu-check:

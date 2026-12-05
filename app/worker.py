@@ -36,9 +36,12 @@ def process(job):
     global audit_verified_total
     tx_id = job.get("tx_id")
     with engine.begin() as conn:
+        _is_sqlite = DATABASE_URL.startswith("sqlite")
+        if isinstance(tx_id, str):
+            tx_id = tx_id.replace("-", "")
         if not tx_id:
-            return {"tx_id": tx_id, "status": "SKIPPED"}
-        row = conn.execute(text("SELECT status FROM journal_transactions WHERE id=:id FOR UPDATE"), {"id": tx_id}).first()
+                return {"tx_id": tx_id, "status": "SKIPPED"}
+        row = conn.execute(text("SELECT status FROM journal_transactions WHERE id=:id" + ("" if _is_sqlite else " FOR UPDATE")), {"id": tx_id}).first()
         if not row:
             print(f"[worker] journal transaction {tx_id} not found")
             return {"tx_id": tx_id, "status": "NOT_FOUND"}
@@ -65,6 +68,8 @@ def process(job):
 
 def archive_batch(tx_id, result):
     try:
+        if isinstance(tx_id, str):
+            tx_id = tx_id.replace("-", "")
         with engine.begin() as conn:
             row = conn.execute(text("SELECT id, status FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
             agg = conn.execute(text("SELECT COALESCE(SUM(amount),0), COUNT(*) FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).first()

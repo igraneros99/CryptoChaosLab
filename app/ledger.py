@@ -7,6 +7,9 @@ from decimal import Decimal
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+import threading
+
+_LEDGER_LOCK = threading.RLock()
 
 from app.models import (
     Account, JournalTransaction, LedgerEntry, TxType, TxStatus, Asset, utcnow,
@@ -63,6 +66,10 @@ def _find_existing(session, idempotency_key):
 
 
 def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id: str | None = None):
+    with _LEDGER_LOCK:
+        return _deposit_locked(session, idempotency_key, account_id, amount, owner_id)
+
+def _deposit_locked(session, idempotency_key: str, account_id, amount: Decimal, owner_id: str | None = None):
     if amount <= 0:
         raise LedgerError("amount must be positive")
     existing = _find_existing(session, idempotency_key)
@@ -110,6 +117,10 @@ def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id
 
 
 def withdraw(session, idempotency_key: str, account_id, amount: Decimal):
+    with _LEDGER_LOCK:
+        return _withdraw_locked(session, idempotency_key, account_id, amount)
+
+def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal):
     if amount <= 0:
         raise LedgerError("amount must be positive")
     existing = _find_existing(session, idempotency_key)
