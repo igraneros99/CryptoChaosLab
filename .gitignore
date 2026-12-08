@@ -25,3 +25,13 @@ infra/k8s/.terraform/
 infra/k8s/terraform.tfstate*
 infra/k8s/.terraform.lock.hcl
 infra/k8s/cryptochaoslab-config
+
+# Sealed Secrets local private keys
+*sealed-secrets*key*.yaml
+*.pem
+*.key
+
+# Sealed Secrets local private keys
+*sealed-secrets*key*.yaml
+*.pem
+*.key

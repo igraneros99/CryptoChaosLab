@@ -9,3 +9,8 @@
 - Endpoints: `/health/live`, `/health/ready`, `/metrics`; idempotency keys; `FOR UPDATE` locking.
 - `make test-unit` → exit 0 (6 tests passed).
 - Phase 0 in progress; next: T3 (HAProxy & Full Stack).
+
+## 2026-12-08 — v3.0.0 kickoff
+- Archived v2.0.0 SPEC/TASKS/STATE to `.ai/archive/`.
+- Created `.opencode/agents/docs-hygiene.md`.
+- Authored v3.0.0 `.ai/SPEC.md` and `.ai/TASKS.md` (Tracks 3A/3B + Milestone Gate V3-T6).
