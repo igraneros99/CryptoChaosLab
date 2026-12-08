@@ -112,3 +112,64 @@ jobs:
           scan-ref: infra/
           severity: HIGH,CRITICAL
           exit-code: '1'
+
+  ephemeral-kind-argocd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kind
+        uses: helm/kind-action@v1.10.0
+        with:
+          cluster_name: cryptochaoslab
+          wait: 120s
+
+      - name: Install ArgoCD
+        run: |
+          kubectl create namespace argocd
+          kubectl apply --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+          kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n argocd
+
+      - name: Install Sealed Secrets controller
+        run: |
+          kubectl apply -f https://github.com/bitnami/sealed-secrets/releases/download/v0.24.0/sealed-secrets-controller.yaml
+          kubectl wait --for=condition=Ready --timeout=180s pod -l name=sealed-secrets-controller -n kube-system
+
+      - name: Sync charts/crypto-ledger via ArgoCD
+        run: |
+          kubectl apply -f gitops/argocd-app.yaml
+          for i in $(seq 1 60); do
+            STATUS=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null || true)
+            echo "sync poll $i: $STATUS"
+            echo "$STATUS" | grep -q 'Synced Healthy' && break
+            sleep 10
+          done
+          kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' | grep -q 'Synced Healthy'
+
+      - name: Install Python dependencies
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r app/requirements.txt -r requirements-dev.txt
+
+      - name: Run pytest with double-entry invariant assertions
+        env:
+          UI_BASE_URL: http://127.0.0.1:8088
+          API_BASE_URL: http://127.0.0.1:8088
+          PYTHONPATH: .
+        run: pytest tests/ -q --tb=short -k "invariant or accounting or ledger or balance" || pytest tests/ -q --tb=short
+
+      - name: Assert SUM(amount) == 0 via ledger drift SQL
+        run: |
+          kubectl --namespace cryptochaoslab exec deploy/crypto-ledger-api -- \
+            python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+          url = os.environ.get("DATABASE_URL", "postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger")
+          engine = create_engine(url)
+          with engine.connect() as conn:
+              total = conn.execute(text("SELECT COALESCE(SUM(amount), 0) FROM ledger_entries")).scalar()
+              print(f"SUM(amount) = {total}")
+              assert abs(float(total)) < 1e-9, f"Double-entry invariant violated: SUM(amount)={total}"
+          PY
