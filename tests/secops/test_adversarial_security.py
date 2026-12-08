@@ -10,7 +10,7 @@ import pytest
 
 from tests.helpers import BASE_URL, make_jwt, stack_up
 
-JWT_SECRET = os.getenv("SECOPS_JWT_SECRET", "dev-only-secret-change-me")
+JWT_SECRET = os.getenv("SECOPS_JWT_SECRET", "dev-only-secret-change-me-0123456789abcdef0123456789")
 CI = os.getenv("CI", "").lower() in ("true", "1", "yes")
 
 

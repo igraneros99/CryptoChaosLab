@@ -5,7 +5,7 @@ import urllib.request
 import jwt
 
 BASE_URL = os.getenv("API_BASE_URL", os.getenv("UI_BASE_URL", "http://127.0.0.1:8088"))
-DEFAULT_SECRET = os.getenv("SECOPS_JWT_SECRET", "dev-only-secret-change-me")
+DEFAULT_SECRET = os.getenv("SECOPS_JWT_SECRET", "dev-only-secret-change-me-0123456789abcdef0123456789")
 
 
 def stack_up() -> bool:

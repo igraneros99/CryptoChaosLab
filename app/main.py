@@ -48,7 +48,7 @@ def _jwt_secret():
         return secret
     if os.getenv("ENV", "dev").lower() == "prod":
         raise HTTPException(500, "JWT_SECRET environment variable is not configured")
-    return "dev-only-secret-change-me"
+    return "dev-only-secret-change-me-0123456789abcdef0123456789"
 
 
 def get_current_user(authorization: str | None = Header(None)):
