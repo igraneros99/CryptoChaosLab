@@ -7,14 +7,15 @@ spec:
   project: default
   source:
     repoURL: https://github.com/igraneros99/CryptoChaosLab.git
-    targetRevision: feat/v2-k8s-gitops-bdd
+    targetRevision: feat/v3-gitops-supply-chain
     path: charts/crypto-ledger
   destination:
     server: https://kubernetes.default.svc
     namespace: cryptochaoslab
   syncPolicy:
     automated:
-      prune: false
+      prune: true
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      - ServerSideApply=true

@@ -2,6 +2,8 @@
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
   name: crypto-ledger-worker
   namespace: {{ .Release.Namespace }}
   labels:
