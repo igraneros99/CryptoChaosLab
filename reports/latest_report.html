@@ -27,7 +27,7 @@
 <body>
 <header>
   <h1>◆ Crypto Chaos Lab — Latest Report</h1>
-  <div class="sub">Generated 2026-12-05T04:14:43+00:00 · self-contained, no external dependencies</div>
+  <div class="sub">Generated 2026-12-07T23:22:54+00:00 · self-contained, no external dependencies</div>
 </header>
 <main>
   <section>
@@ -48,15 +48,15 @@
     <h2>Chaos &amp; Failover Timeline</h2>
     <table>
       <thead><tr><th>ts</th><th>phase</th><th>event</th><th>detail</th><th>duration</th><th>status</th></tr></thead>
-      <tbody><tr><td>2026-12-04T02:59:04.389565+00:00</td><td>toxiproxy</td><td>latency-injected</td><td>delay_ms=20</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-04T02:59:26.915505+00:00</td><td>toxiproxy</td><td>latency-cleared</td><td>delay cleared after 22526 ms</td><td>22525.9 ms</td><td>INFO</td></tr><tr><td>2026-12-04T02:59:30.383675+00:00</td><td>ccl-api-1</td><td>kill-api-1</td><td>api-1 killed; HAProxy backend readiness: OK</td><td>404.5 ms</td><td>PASS</td></tr><tr><td>2026-12-04T02:59:35.593790+00:00</td><td>ccl-api-1</td><td>start-api-1</td><td>api-1 restarted</td><td>5145.9 ms</td><td>INFO</td></tr><tr><td>2026-12-04T02:59:51.331266+00:00</td><td>redis</td><td>kill-redis-master</td><td>promoted master: 172.18.0.8:6379</td><td>237.3 ms</td><td>PASS</td></tr><tr><td>2026-12-04T02:59:56.594054+00:00</td><td>redis</td><td>start-redis-master</td><td>redis-master restarted</td><td>5168.0 ms</td><td>INFO</td></tr><tr><td>2026-12-04T03:00:12.276137+00:00</td><td>toxiproxy</td><td>latency-cleared</td><td>delay cleared</td><td>—</td><td>INFO</td></tr></tbody>
+      <tbody><tr><td>2026-12-07T23:21:03.945129+00:00</td><td>db-latency-20ms</td><td>applied</td><td>chaos/k8s/db-latency-20ms.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-07T23:21:27.709967+00:00</td><td>db-latency-20ms</td><td>cleared</td><td>chaos cleared</td><td>23881.2 ms</td><td>PASS</td></tr><tr><td>2026-12-07T23:21:37.816879+00:00</td><td>api-pod-kill</td><td>applied</td><td>chaos/k8s/api-pod-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-07T23:22:01.699527+00:00</td><td>api-pod-kill</td><td>cleared</td><td>chaos cleared</td><td>23989.5 ms</td><td>PASS</td></tr><tr><td>2026-12-07T23:22:11.801988+00:00</td><td>redis-master-kill</td><td>applied</td><td>chaos/k8s/redis-master-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-07T23:22:35.598152+00:00</td><td>redis-master-kill</td><td>cleared</td><td>chaos cleared</td><td>23898.5 ms</td><td>PASS</td></tr></tbody>
     </table>
   </section>
   <section>
     <h2>Load &amp; SLO Verdict (k6)</h2>
     <ul class="kv">
-      <li><span>RPS baseline</span><strong>121.01693053137073</strong></li>
-      <li><span>RPS chaos</span><strong>5.7719849082376395</strong></li>
-      <li><span>p95 baseline → chaos</span><strong>170.4 ms → 901.1 ms <em>(+730.7 ms)</em></strong></li>
+      <li><span>RPS baseline</span><strong>311.29281682445423</strong></li>
+      <li><span>RPS chaos</span><strong>186.85958287436728</strong></li>
+      <li><span>p95 baseline → chaos</span><strong>23.2 ms → 31.8 ms <em>(+8.7 ms)</em></strong></li>
       <li><span>p99 baseline → chaos</span><strong>— → — <em>(—)</em></strong></li>
       <li><span>Failed ratio (chaos)</span><strong>0.00%</strong></li>
     </ul>
@@ -80,15 +80,20 @@
       <li><span>Chaos Mesh CRDs ready</span><strong>no</strong></li>
       <li><span>Active Chaos Mesh resources</span><strong>0</strong></li>
       <li><span>Azurite blobs</span><strong>unavailable</strong></li>
-      <li><span>Allure results (files)</span><strong>1394</strong></li>
+      <li><span>Allure results (files)</span><strong>2006</strong></li>
       <li><span>Allure UI</span><strong><a href="http://localhost:5252" target="_blank">http://localhost:5252</a></strong></li>
     </ul>
   </section>
   <section>
     <h2>CI pipeline metadata</h2>
     <ul class="kv">
-      <li><span>metrics.json timestamp</span><strong>—</strong></li>
-      <li><span>up targets</span><strong>—</strong></li>
+      <li><span>metrics.json timestamp</span><strong>2026-12-07T20:22:48</strong></li>
+      <li><span>result</span><strong>PASS</strong></li>
+      <li><span>5xx rate</span><strong>0.000%</strong></li>
+      <li><span>p99 latency</span><strong>49.4 ms</strong></li>
+      <li><span>zero-drift sum</span><strong>0.000000000000000000</strong></li>
+      <li><span>unbalanced txs</span><strong>0</strong></li>
+      <li><span>chaos events</span><strong>6</strong></li>
     </ul>
   </section>
 </main>

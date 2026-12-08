@@ -35,7 +35,7 @@
       "title": "HTTP 5xx Error Rate",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "sum(rate(api_requests_total{status=~\"5..\"[1m])) / clamp_min(sum(rate(api_requests_total[1m])), 0.0001)", "legendFormat": "5xx ratio"}],
+      "targets": [{"expr": "sum(rate(api_requests_total{status=~\"5..\"}[1m])) / clamp_min(sum(rate(api_requests_total[1m])), 0.0001)", "legendFormat": "5xx ratio"}],
       "units": "percentunit",
       "options": {"legend": {"displayMode": "list"}}
     },

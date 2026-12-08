@@ -221,8 +221,13 @@ def main():
   <section>
     <h2>CI pipeline metadata</h2>
     <ul class="kv">
-      <li><span>metrics.json timestamp</span><strong>{metrics.get("timestamp", "—")}</strong></li>
-      <li><span>up targets</span><strong>{len(metrics.get("up", [])) if isinstance(metrics.get("up"), list) else "—"}</strong></li>
+      <li><span>metrics.json timestamp</span><strong>{metrics.get("ts", metrics.get("timestamp", "—"))}</strong></li>
+      <li><span>result</span><strong>{metrics.get("result", "—")}</strong></li>
+      <li><span>5xx rate</span><strong>{f"{metrics.get('fivexx_rate', 0)*100:.3f}%" if metrics.get("fivexx_rate") is not None else "—"}</strong></li>
+      <li><span>p99 latency</span><strong>{fmt_ms(metrics.get("p99_ms"))}</strong></li>
+      <li><span>zero-drift sum</span><strong>{metrics.get("drift_sum", "—")}</strong></li>
+      <li><span>unbalanced txs</span><strong>{metrics.get("unbalanced_txs", "—")}</strong></li>
+      <li><span>chaos events</span><strong>{metrics.get("chaos_events", "—")}</strong></li>
     </ul>
   </section>
 </main>

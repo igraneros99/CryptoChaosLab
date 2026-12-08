@@ -30,7 +30,7 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 
 | Service | URL / Port |
 |---|---|
-| Wallet / Mission Control UI | http://localhost:8080/ui/mission-control |
+| Wallet / Mission Control UI | http://localhost:8088/ui/mission-control |
 | Prometheus | http://localhost:30900 |
 | Grafana | http://localhost:3000 |
 | Allure UI | http://localhost:5252 |

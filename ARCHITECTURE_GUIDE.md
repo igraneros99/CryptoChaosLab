@@ -8,7 +8,7 @@ Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mes
 flowchart TB
   subgraph K8S["kind-cryptochaoslab (kind multi-node)"]
     subgraph NS["namespace: cryptochaoslab"]
-      API[crypto-ledger-api<br/>FastAPI :8080] --> PG[postgres + pgbouncer]
+      API[crypto-ledger-api<br/>FastAPI :8088] --> PG[postgres + pgbouncer]
       API --> REDIS[redis master + replica]
       API --> AZ[azurite audit-snapshots]
       WORKER[crypto-ledger-worker<br/>KEDA-triggered] --> REDIS
@@ -60,7 +60,7 @@ sequenceDiagram
 
 | Service | Default URL |
 |---|---|
-| Wallet / Mission Control UI | http://localhost:8080/ui/mission-control |
+| Wallet / Mission Control UI | http://localhost:8088/ui/mission-control |
 | Grafana | http://localhost:3000 |
 | Allure UI | http://localhost:5252 |
 | ArgoCD | http://localhost:8090 |

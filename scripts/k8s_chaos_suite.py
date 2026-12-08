@@ -11,7 +11,7 @@ import uuid
 
 import jwt
 
-BASE = os.getenv("BASE_URL", "http://127.0.0.1:8080")
+BASE = os.getenv("BASE_URL", "http://127.0.0.1:8088")
 PROM = os.getenv("PROM_URL", "http://127.0.0.1:30900")
 CTX = "kind-cryptochaoslab"
 NS = "cryptochaoslab"
@@ -112,17 +112,41 @@ export default function () {
 
 
 def apply_and_run(chaos_file, duration="20s"):
+    import datetime
     name = chaos_file.split("/")[-1].replace(".yaml", "")
     print(f"=== Applying {chaos_file}")
+    t0 = time.time()
     subprocess.run(["kubectl", "--context", CTX, "apply", "-f", chaos_file], check=True,
                    capture_output=True, text=True)
+    TIMELINE.append({
+        "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "phase": name,
+        "event": "applied",
+        "detail": chaos_file,
+        "duration_ms": None,
+        "status": "INFO",
+    })
     try:
         time.sleep(3)
         summary = k6(duration=duration, vus=3)
+        summary = dict(summary or {})
+        summary["ts"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        summary["vus"] = 3
+        summary["duration_s"] = duration
+        summary["phase"] = name
+        K6_SUMMARIES.append(summary)
         print("k6 summary:", json.dumps(summary, default=str)[:800])
     finally:
         subprocess.run(["kubectl", "--context", CTX, "delete", "-f", chaos_file,
                         "--ignore-not-found"], check=False, capture_output=True, text=True)
+        TIMELINE.append({
+            "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "phase": name,
+            "event": "cleared",
+            "detail": "chaos cleared",
+            "duration_ms": (time.time() - t0) * 1000.0,
+            "status": "PASS",
+        })
         print("=== Applied/cleaned", name)
     time.sleep(10)
 
@@ -190,10 +214,42 @@ def assert_slos():
     print(f"  p99 < 400ms: {'PASS' if okp99 else 'FAIL'} ({p99_ms:.1f} ms)")
     print(f"  zero drift: {'PASS' if ok_drift else 'FAIL'} ({drift})")
     print(f"  pods ready: {'PASS' if ok_ready else 'FAIL'}")
+    _write_out(ok5xx and okp99 and ok_drift and ok_ready, drift, unbalanced_txs, fivexx, p99_ms)
     return ok5xx and okp99 and ok_drift and ok_ready
 
 
 account_id = ""
+TIMELINE = []
+K6_SUMMARIES = []
+
+def _write_out(final_ok, drift, unbalanced_txs, fivexx, p99_ms):
+    import os, datetime
+    out = "chaos/out"
+    os.makedirs(out, exist_ok=True)
+    ts0 = time.strftime("%Y-%m-%dT%H:%M:%S")
+    baseline = K6_SUMMARIES[0] if K6_SUMMARIES else {}
+    chaos = K6_SUMMARIES[-1] if K6_SUMMARIES else {}
+    with open(f"{out}/timeline.json", "w") as f:
+        json.dump(TIMELINE, f, indent=2)
+    with open(f"{out}/baseline.json", "w") as f:
+        json.dump(baseline or {"ts": ts0, "metrics": {}}, f, indent=2)
+    with open(f"{out}/chaos.json", "w") as f:
+        json.dump(chaos or {"ts": ts0, "metrics": {}}, f, indent=2)
+    metrics = {
+        "ts": ts0,
+        "fivexx_rate": fivexx,
+        "p99_ms": p99_ms,
+        "drift_sum": drift,
+        "unbalanced_txs": unbalanced_txs,
+        "k6_baseline_vus": baseline.get("vus", 3) if baseline else 3,
+        "k6_chaos_vus": chaos.get("vus", 3) if chaos else 3,
+        "chaos_events": len(TIMELINE),
+        "result": "PASS" if final_ok else "FAIL",
+    }
+    with open(f"{out}/metrics.json", "w") as f:
+        json.dump(metrics, f, indent=2)
+    print(f"wrote {out}/timeline.json, baseline.json, chaos.json, metrics.json")
+
 
 def main():
     global account_id

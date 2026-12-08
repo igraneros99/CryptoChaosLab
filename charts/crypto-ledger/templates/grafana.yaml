@@ -1,4 +1,100 @@
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crypto-ledger-grafana-provisioning
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+data:
+  prometheus.yml: |
+    apiVersion: 1
+
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://crypto-ledger-prometheus:9090
+        isDefault: true
+        editable: true
+  dashboards.yml: |
+    apiVersion: 1
+
+    providers:
+      - name: chaos-overview
+        orgId: 1
+        folder: ''
+        type: file
+        disableDeletion: false
+        editable: true
+        updateIntervalSeconds: 30
+        options:
+          path: /etc/grafana/provisioning/dashboards
+          foldersFromFilesStructure: false
+  crypto-chaos-overview.json: |
+    {{`
+    {
+      "annotations": {"list": []},
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 0,
+      "id": null,
+      "links": [],
+      "refresh": "5s",
+      "time": {"from": "now-15m", "to": "now"},
+      "timezone": "browser",
+      "title": "Crypto Chaos Overview",
+      "uid": "cryptochaoslab-overview",
+      "version": 1,
+      "weekStart": "",
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Request Rate (RPS)",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "sum(rate(api_requests_total[1m]))", "legendFormat": "rps"}],
+          "options": {"legend": {"displayMode": "list"}}
+        },
+        {
+          "type": "timeseries",
+          "title": "Latency p99",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "histogram_quantile(0.99, sum(rate(api_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p99"}],
+          "units": "s",
+          "options": {"legend": {"displayMode": "list"}}
+        },
+        {
+          "type": "timeseries",
+          "title": "HTTP 5xx Error Rate",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "sum(rate(api_requests_total{status=~\"5..\"}[1m])) / clamp_min(sum(rate(api_requests_total[1m])), 0.0001)", "legendFormat": "5xx ratio"}],
+          "units": "percentunit",
+          "options": {"legend": {"displayMode": "list"}}
+        },
+        {
+          "type": "timeseries",
+          "title": "Worker Enqueue Errors",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "sum(rate(worker_enqueue_errors_total[5m]))", "legendFormat": "enqueue errors/s"}],
+          "options": {"legend": {"displayMode": "list"}}
+        },
+        {
+          "type": "stat",
+          "title": "Backend Up Status",
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 16},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "up", "legendFormat": "{{instance}}"}],
+          "options": {"colorMode": "background", "graphMode": "area", "textMode": "value"},
+          "thresholds": {"steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}
+        }
+      ]
+    }
+    `}}
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: crypto-ledger-grafana
@@ -44,6 +140,16 @@ spec:
               value: {{ .Values.grafana.adminUser | quote }}
             - name: GF_SECURITY_ADMIN_PASSWORD
               value: {{ .Values.grafana.adminPassword | quote }}
+          volumeMounts:
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/datasources/prometheus.yml
+              subPath: prometheus.yml
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/dashboards.yml
+              subPath: dashboards.yml
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/crypto-chaos-overview.json
+              subPath: crypto-chaos-overview.json
           readinessProbe:
             httpGet:
               path: /api/health
@@ -53,3 +159,7 @@ spec:
           resources:
             requests: { cpu: "200m", memory: "512Mi" }
             limits: { cpu: "1000m", memory: "1Gi" }
+      volumes:
+        - name: provisioning
+          configMap:
+            name: crypto-ledger-grafana-provisioning

@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-api
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-api-read
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["keda.sh"]
+    resources: ["scaledobjects"]
+    verbs: ["get", "list"]
+  - apiGroups: ["chaos-mesh.org"]
+    resources: ["networkchaos", "podchaos"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-api-read
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "crypto-ledger.fullname" . }}-api-read
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "crypto-ledger.fullname" . }}-api
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-api-cluster-read
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-api-cluster-read
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "crypto-ledger.fullname" . }}-api-cluster-read
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "crypto-ledger.fullname" . }}-api
+    namespace: {{ .Release.Namespace }}

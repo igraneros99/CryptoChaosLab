@@ -1,3 +1,4 @@
+import time
 import uuid
 from decimal import Decimal
 from html import escape
@@ -495,7 +496,104 @@ def _security_controls_html():
 
 
 
+_K8S_API = None
+
+
+def _k8s_api_base():
+    import os
+    host = os.getenv("KUBERNETES_SERVICE_HOST")
+    port = os.getenv("KUBERNETES_SERVICE_PORT", "443")
+    if not host:
+        return None
+    return f"https://{host}:{port}"
+
+
+def _k8s_token():
+    import os
+    for p in ("/var/run/secrets/kubernetes.io/serviceaccount/token",
+              os.getenv("KUBERNETES_SERVICE_ACCOUNT_TOKEN", "")):
+        if p and os.path.exists(p):
+            with open(p) as f:
+                return f.read().strip()
+    return None
+
+
+def _k8s_get(path, timeout=6):
+    """GET path from Kubernetes API using in-cluster ServiceAccount token."""
+    import urllib.request, json as _json, ssl
+    base = _k8s_api_base()
+    token = _k8s_token()
+    if not base or not token:
+        return None
+    url = f"{base}{path}"
+    try:
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
+                                                   "Accept": "application/json"})
+        ctx = ssl.create_default_context()
+        cacert = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+        if os.path.exists(cacert):
+            ctx.load_verify_locations(cacert)
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as r:
+            return _json.load(r)
+    except Exception:
+        return None
+
+
 def _kubectl(args, timeout=6):
+    import subprocess
+    # In-cluster: try kubernetes REST API first (works inside pods without kubectl binary)
+    if _k8s_api_base() and _k8s_token():
+        ns = "cryptochaoslab"
+        try:
+            # normalize args: [-n NS, get, <resource>, ...] -> GET /api/v1/namespaces/NS/<resource>
+            a = list(args)
+            if "-n" in a:
+                i = a.index("-n")
+                ns = a[i + 1]
+                a = a[:i] + a[i + 2:]
+            if a and a[0] == "get":
+                a = a[1:]
+            if not a:
+                return ""
+            resource = a[0]
+            # expand plural resource short forms
+            rmap = {"pods": "pods", "pod": "pods", "services": "services", "service": "services"}
+            path = f"/api/v1/namespaces/{ns}/{resource}"
+            if resource.startswith("scaledobject"):
+                path = f"/apis/keda.sh/v1alpha1/namespaces/{ns}/scaledobjects"
+            elif resource.startswith("networkchaos") or resource.startswith("podchaos"):
+                path = f"/apis/chaos-mesh.org/v1alpha1/namespaces/{ns}/{resource}"
+            elif resource.startswith("crd"):
+                # get crd networkchaos.chaos-mesh.org -> /apis/apiextensions.k8s.io/v1/customresourcedefinitions/...
+                name = a[1] if len(a) > 1 else ""
+                r = _k8s_get(f"/apis/apiextensions.k8s.io/v1/customresourcedefinitions/{name}", timeout)
+                return name if r and r.get("metadata", {}).get("name") else ""
+            data = _k8s_get(path, timeout)
+            if data is None:
+                return ""
+            items = data.get("items", [])
+            phase_pat = "jsonpath" in (args[-1] if args else "")
+            if resource == "pods" and any("jsonpath" in x for x in args):
+                return " ".join(str(i.get("status", {}).get("phase", "")) for i in items if i.get("status", {}).get("phase"))
+            if resource.startswith("scaledobject"):
+                names = []
+                for it in items:
+                    st = it.get('status', {})
+                    conds = st.get('conditions') or []
+                    names.append(f"{st.get('currentReplicaCount', st.get('originalReplicaCount', '?'))}|{conds[0].get('type','') if conds else ''}|{conds[0].get('status','') if conds else ''}" if conds else "?")
+                if names:
+                    return names[0]
+                return ""
+            if resource in ("networkchaos", "podchaos"):
+                return "\n".join(n for n in [f"{i.get('metadata', {}).get('name')}" for i in items] if n)
+            # default: simple names
+            names = [f"{i.get('metadata', {}).get('name')}" for i in items if i.get("metadata", {}).get("name")]
+            if names:
+                return "\n".join(names)
+            return ""
+        except Exception:
+            pass
+    # fallback: subprocess kubectl (dev machine)
     import subprocess
     try:
         r = subprocess.run(["kubectl", "--context", "kind-cryptochaoslab", *args],
@@ -517,7 +615,7 @@ def _keda_status():
 
 def _chaos_mesh_status():
     out = _kubectl(["-n", "cryptochaoslab", "get", "networkchaos", "podchaos", "-o", "name"])
-    cr_out = _kubectl(["get", "crd", "networkchaos.chaos-mesh.io", "-o", "name"])
+    cr_out = _kubectl(["get", "crd", "networkchaos.chaos-mesh.org", "-o", "name"])
     chaos_found = bool(out)
     return {"enabled": bool(cr_out), "active": len([l for l in out.splitlines() if l.strip()]) if out else 0,
             "detail": out or "no active NetworkChaos/PodChaos"}
@@ -525,11 +623,14 @@ def _chaos_mesh_status():
 
 def _azurite_blob_count():
     try:
+        from azure.core.exceptions import ResourceNotFoundError
         from app.storage import _client, CONTAINER
-        container = _client().get_container_client(CONTAINER)
-        count = sum(1 for _ in container.list_blobs())
-        return count
-    except Exception as e:
+        client = _client()
+        container = client.get_container_client(CONTAINER)
+        return sum(1 for _ in container.list_blobs(timeout=2))
+    except ResourceNotFoundError:
+        return 0
+    except Exception:
         return None
 
 
@@ -561,8 +662,14 @@ def _k8s_telemetry_html(db):
 </ul>'''
 
 
+_FEED_CACHE = {"ts": 0.0, "html": ""}
+
+
 def _cards_html(db):
-    return f'''
+    now = time.time()
+    if _FEED_CACHE["html"] and (now - _FEED_CACHE["ts"]) < 5.0:
+        return _FEED_CACHE["html"]
+    html = f'''
 <section class="card" data-testid="card-k8s">
   <h3>Cloud-Native Telemetry (K8s / KEDA / Chaos Mesh / Azurite)</h3>
   {_k8s_telemetry_html(db)}
@@ -585,6 +692,9 @@ def _cards_html(db):
   {_secops_html()}
   {_security_controls_html()}
 </section>'''
+    _FEED_CACHE["ts"] = now
+    _FEED_CACHE["html"] = html
+    return html
 
 
 @router.get("/mission-control", response_class=HTMLResponse)

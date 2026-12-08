@@ -24,7 +24,8 @@ provider "kubernetes" {
 
 provider "helm" {
   kubernetes {
-    config_path = "~/.kube/config"
+    config_path    = "~/.kube/config"
+    config_context = "kind-cryptochaoslab"
   }
 }
 
@@ -41,7 +42,7 @@ resource "kind_cluster" "cryptochaoslab" {
 
       extra_port_mappings {
         container_port = 30080
-        host_port      = 8080
+        host_port      = 8088
         protocol       = "TCP"
       }
       extra_port_mappings {
@@ -78,17 +79,18 @@ resource "kind_cluster" "cryptochaoslab" {
 
 resource "helm_release" "keda" {
   name             = "keda"
-  repository       = "kedacore"
+  repository       = "https://kedacore.github.io/charts"
   chart            = "keda"
   namespace        = "keda"
   create_namespace = true
   wait             = true
   timeout          = 300
+  depends_on = [kind_cluster.cryptochaoslab]
 }
 
 resource "helm_release" "chaos_mesh" {
   name             = "chaos-mesh"
-  repository       = "chaos-mesh/chaos-mesh"
+  repository       = "https://charts.chaos-mesh.org"
   chart            = "chaos-mesh"
   namespace        = "chaos-mesh"
   create_namespace = true
@@ -107,38 +109,36 @@ resource "helm_release" "chaos_mesh" {
     name  = "dashboard.create"
     value = "false"
   }
+  depends_on = [kind_cluster.cryptochaoslab]
 }
 
 resource "helm_release" "argocd" {
   name             = "argocd"
-  repository       = "argo/argo-cd"
+  repository       = "https://argoproj.github.io/argo-helm"
+  chart            = "argo-cd"
   namespace        = "argocd"
   create_namespace = true
   wait             = true
   timeout          = 300
 
-  set {
-    name  = "server.service.type"
-    value = "NodePort"
-  }
-  set {
-    name  = "server.service.nodePortHttp"
-    value = "30890"
-  }
-  set {
-    name  = "configs.params.\"server.insecure\""
-    value = "true"
-  }
-  set {
-    name  = "dex.enabled"
-    value = "false"
-  }
-  set {
-    name  = "notifications.enabled"
-    value = "false"
-  }
-  set {
-    name  = "applicationSet.enabled"
-    value = "false"
-  }
+  values = [
+    yamlencode({
+      configs = {
+        params = {
+          "server.insecure" = true
+        }
+      }
+      server = {
+        service = {
+          type         = "NodePort"
+          nodePortHttp = 30890
+        }
+      }
+      dex           = { enabled = false }
+      notifications = { enabled = false }
+      applicationSet = { enabled = false }
+    })
+  ]
+
+  depends_on = [kind_cluster.cryptochaoslab]
 }
