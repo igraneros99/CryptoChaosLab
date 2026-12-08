@@ -35,3 +35,8 @@ infra/k8s/cryptochaoslab-config
 *sealed-secrets*key*.yaml
 *.pem
 *.key
+
+# Sealed Secrets local private keys
+*sealed-secrets*key*.yaml
+*.pem
+*.key

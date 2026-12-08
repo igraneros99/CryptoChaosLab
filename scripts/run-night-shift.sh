@@ -61,7 +61,7 @@ for ((i=1; i<=MAX_ITERATIONS; i++)); do
   else
     echo "- [FAIL/TIMEOUT code=${EXIT_CODE:-124}] (${ELAPSED}s) $NEXT_TASK — Reverting uncommitted changes." >> "$REPORT_FILE"
     git checkout -- . 2>/dev/null || true
-    git clean -fd -e .venv/ -e infra/terraform.tfstate* -e infra/k8s/.terraform* -e "*sealed-secrets*key*.yaml" 2>/dev/null || true
+    git clean -fd -e .venv/ -e infra/terraform.tfstate* -e infra/k8s/.terraform* -e "*sealed-secrets*key*.yaml" -e "*sealed-secrets*key*.yaml" 2>/dev/null || true
     break
   fi
 done
