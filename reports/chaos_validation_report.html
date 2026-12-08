@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Chaos Lab — Latest Report</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }
+  header { padding: 1.5rem 2rem; border-bottom: 1px solid #1e2638; }
+  h1 { margin: 0 0 .3rem; color: #7ee0a3; font-size: 1.4rem; letter-spacing: .05em; }
+  .sub { color: #6b7a99; font-size: .8rem; }
+  main { max-width: 1080px; margin: 0 auto; padding: 1.5rem; }
+  section { background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; }
+  h2 { color: #9ad1ff; font-size: .95rem; margin: 0 0 .7rem; text-transform: uppercase; letter-spacing: .1em; }
+  table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  th, td { text-align: left; padding: .35rem .45rem; border-bottom: 1px solid #1e2638; }
+  th { color: #7fb7ff; }
+  .kv { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+  .kv li { display: flex; justify-content: space-between; padding: .25rem 0; border-bottom: 1px solid #1e2638; }
+  .kv li span { color: #6b7a99; }
+  .ok { color: #7ee0a3; } .error { color: #ff9aa8; }
+  .muted { color: #6b7a99; }
+  code { background: #17203a; padding: .1rem .3rem; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>◆ Crypto Chaos Lab — Latest Report</h1>
+  <div class="sub">Generated 2026-12-08T19:51:14+00:00 · self-contained, no external dependencies</div>
+</header>
+<main>
+  <section>
+    <h2>Functional &amp; Concurrency (pytest)</h2>
+    <ul class="kv">
+      <li><span>Tests</span><strong>44</strong></li>
+      <li><span>Passed</span><strong class="ok">43</strong></li>
+      <li><span>Failed/Error</span><strong class="error">0</strong></li>
+      <li><span>Skipped</span><strong>1</strong></li>
+      <li><span>Zero-sum drift</span><strong class="ok">0.000000000000</strong></li>
+    </ul>
+    <h3>Recent pytest runs</h3>
+    <ul class="kv">
+      <li><span>2026-12-08T19:43:23</span><strong>43/44 passed, 0 failed, 9.0s</strong></li><li><span>2026-12-08T19:40:09</span><strong>43/44 passed, 0 failed, 10.0s</strong></li><li><span>2026-12-08T17:49:50</span><strong>43/44 passed, 0 failed, 9.2s</strong></li><li><span>2026-12-08T17:45:25</span><strong>43/44 passed, 0 failed, 8.5s</strong></li><li><span>2026-12-08T17:01:30</span><strong>43/44 passed, 0 failed, 8.6s</strong></li>
+    </ul>
+  </section>
+  <section>
+    <h2>Chaos &amp; Failover Timeline</h2>
+    <table>
+      <thead><tr><th>ts</th><th>phase</th><th>event</th><th>detail</th><th>duration</th><th>status</th></tr></thead>
+      <tbody><tr><td>2026-12-08T19:48:41.314841+00:00</td><td>db-latency-20ms</td><td>applied</td><td>chaos/k8s/db-latency-20ms.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-08T19:49:04.959306+00:00</td><td>db-latency-20ms</td><td>cleared</td><td>chaos cleared</td><td>23766.0 ms</td><td>PASS</td></tr><tr><td>2026-12-08T19:49:15.079818+00:00</td><td>api-pod-kill</td><td>applied</td><td>chaos/k8s/api-pod-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-08T19:49:38.855502+00:00</td><td>api-pod-kill</td><td>cleared</td><td>chaos cleared</td><td>23896.1 ms</td><td>PASS</td></tr><tr><td>2026-12-08T19:49:48.962417+00:00</td><td>redis-master-kill</td><td>applied</td><td>chaos/k8s/redis-master-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-08T19:50:12.667464+00:00</td><td>redis-master-kill</td><td>cleared</td><td>chaos cleared</td><td>23811.8 ms</td><td>PASS</td></tr></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>Load &amp; SLO Verdict (k6)</h2>
+    <ul class="kv">
+      <li><span>RPS baseline</span><strong>282.74938878326896</strong></li>
+      <li><span>RPS chaos</span><strong>298.5495999082469</strong></li>
+      <li><span>p95 baseline → chaos</span><strong>31.2 ms → 27.4 ms <em>(-3.7 ms)</em></strong></li>
+      <li><span>p99 baseline → chaos</span><strong>— → — <em>(—)</em></strong></li>
+      <li><span>Failed ratio (chaos)</span><strong>0.00%</strong></li>
+    </ul>
+  </section>
+  <section>
+    <h2>SecOps (OWASP ZAP + JWT)</h2>
+    <ul class="kv">
+      <li><span>ZAP PASS</span><strong class="ok">63</strong></li>
+      <li><span>ZAP WARN</span><strong>5</strong></li>
+      <li><span>ZAP FAIL</span><strong class="error">0</strong></li>
+      <li><span>JWT validation</span><strong>HS256, per-endpoint</strong></li>
+      <li><span>BOLA ownership</span><strong>enforced</strong></li>
+    </ul>
+  </section>
+  <section>
+    <h2>Cloud-Native Telemetry (K8s / KEDA / Chaos Mesh / Azurite / Allure)</h2>
+    <ul class="kv">
+      <li><span>Pods (Running)</span><strong>19/19</strong></li>
+      <li><span>Pod phases</span><strong>{&#x27;Running&#x27;: 19}</strong></li>
+      <li><span>KEDA scaledobject</span><strong>|</strong></li>
+      <li><span>Chaos Mesh CRDs ready</span><strong>no</strong></li>
+      <li><span>Active Chaos Mesh resources</span><strong>0</strong></li>
+      <li><span>Azurite blobs</span><strong>unavailable</strong></li>
+      <li><span>Allure results (files)</span><strong>2757</strong></li>
+      <li><span>Allure UI</span><strong><a href="http://localhost:5252" target="_blank">http://localhost:5252</a></strong></li>
+    </ul>
+  </section>
+  <section>
+    <h2>CI pipeline metadata</h2>
+    <ul class="kv">
+      <li><span>metrics.json timestamp</span><strong>2026-12-08T16:50:25</strong></li>
+      <li><span>result</span><strong>PASS</strong></li>
+      <li><span>5xx rate</span><strong>0.000%</strong></li>
+      <li><span>p99 latency</span><strong>92.0 ms</strong></li>
+      <li><span>zero-drift sum</span><strong>0.000000000000000000</strong></li>
+      <li><span>unbalanced txs</span><strong>0</strong></li>
+      <li><span>chaos events</span><strong>6</strong></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

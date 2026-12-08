@@ -1,19 +1,26 @@
+import time
 import uuid
 from decimal import Decimal
 from html import escape
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-import app.ledger as ledger
-from app.models import Account, JournalTransaction, LedgerEntry, AccountType, Asset, TxType
+from app import ledger
+from app.models import (
+    Account,
+    AccountType,
+    Asset,
+    JournalTransaction,
+    LedgerEntry,
+)
 
 router = APIRouter(prefix="/ui", tags=["ui"])
 
 ASSETS = [a.value for a in Asset]
-FEE_POOL_SEED = Decimal("1000000")
+FEE_POOL_SEED = Decimal(1000000)
 
 
 def _session():
@@ -150,7 +157,7 @@ def _workspace_html(db, owner_id, banner=""):
 
 
 def render_page():
-    return f"""<!DOCTYPE html>
+    return """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -158,32 +165,32 @@ def render_page():
 <title>Crypto Chaos Lab Wallet</title>
 <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
 <style>
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }}
-  header {{ padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }}
-  h1 {{ font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }}
-  .owners {{ display: flex; gap: .5rem; }}
-  .owner-btn {{ background: #17203a; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }}
-  .owner-btn.active {{ background: #7ee0a3; color: #0b0f19; font-weight: 700; }}
-  main {{ max-width: 980px; margin: 0 auto; padding: 1.5rem; }}
-  .panel {{ background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1.2rem; }}
-  h2 {{ margin: 0 0 .75rem; color: #9ad1ff; font-size: 1rem; }}
-  h3 {{ margin: 1rem 0 .5rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }}
-  .muted {{ color: #6b7a99; }}
-  .accounts {{ display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); }}
-  .account-card {{ background: #0f1626; border: 1px solid #24304f; border-radius: 8px; padding: .7rem; }}
-  .account-head {{ display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }}
-  .asset-chip {{ background: #1f3a2c; color: #7ee0a3; border: 1px solid #2e5a40; padding: .1rem .45rem; border-radius: 4px; font-size: .75rem; }}
-  .inline-form, .swap-form, .create-form {{ display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .3rem 0; }}
-  input, select {{ background: #0d1424; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .5rem; }}
-  .amt {{ width: 110px; }}
-  button {{ background: #2a5cc2; color: white; border: none; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }}
-  button:hover {{ background: #3a6fe0; }}
-  table.journal {{ width: 100%; border-collapse: collapse; font-size: .85rem; }}
-  table.journal th, table.journal td {{ text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #1e2638; }}
-  .banner {{ padding: .5rem .8rem; border-radius: 6px; margin-bottom: .6rem; font-size: .9rem; }}
-  .banner.ok {{ background: #12301f; border: 1px solid #2e5a40; color: #7ee0a3; }}
-  .banner.error {{ background: #3a1620; border: 1px solid #6e2a3a; color: #ff9aa8; }}
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }
+  header { padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }
+  h1 { font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }
+  .owners { display: flex; gap: .5rem; }
+  .owner-btn { background: #17203a; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }
+  .owner-btn.active { background: #7ee0a3; color: #0b0f19; font-weight: 700; }
+  main { max-width: 980px; margin: 0 auto; padding: 1.5rem; }
+  .panel { background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1.2rem; }
+  h2 { margin: 0 0 .75rem; color: #9ad1ff; font-size: 1rem; }
+  h3 { margin: 1rem 0 .5rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }
+  .muted { color: #6b7a99; }
+  .accounts { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); }
+  .account-card { background: #0f1626; border: 1px solid #24304f; border-radius: 8px; padding: .7rem; }
+  .account-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+  .asset-chip { background: #1f3a2c; color: #7ee0a3; border: 1px solid #2e5a40; padding: .1rem .45rem; border-radius: 4px; font-size: .75rem; }
+  .inline-form, .swap-form, .create-form { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .3rem 0; }
+  input, select { background: #0d1424; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .5rem; }
+  .amt { width: 110px; }
+  button { background: #2a5cc2; color: white; border: none; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }
+  button:hover { background: #3a6fe0; }
+  table.journal { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  table.journal th, table.journal td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #1e2638; }
+  .banner { padding: .5rem .8rem; border-radius: 6px; margin-bottom: .6rem; font-size: .9rem; }
+  .banner.ok { background: #12301f; border: 1px solid #2e5a40; color: #7ee0a3; }
+  .banner.error { background: #3a1620; border: 1px solid #6e2a3a; color: #ff9aa8; }
 </style>
 </head>
 <body>
@@ -226,7 +233,7 @@ def post_account(
         return HTMLResponse(_workspace_html(db, owner_id, ("Unsupported asset " + asset_up, "error")), status_code=200)
     try:
         acct = Account(owner_id=owner_id, asset=asset_up, account_type=AccountType.USER,
-                       balance=(balance or Decimal("0")), version=0)
+                       balance=(balance or Decimal(0)), version=0)
         db.add(acct)
         db.commit()
         db.refresh(acct)
@@ -302,8 +309,8 @@ def get_journal(owner_id: str = Query("alice"), db: Session = Depends(get_db)):
 
 
 # ---------- Phase A: Mission Control ----------
-import os
 import json
+import os
 from datetime import datetime
 from decimal import Decimal as _Decimal
 
@@ -464,7 +471,7 @@ def _k6_html():
   <li><span>p99 Δ</span><strong>{_fmt_ms(b99)} → {_fmt_ms(c99)} <em>({delta_p99})</em></strong></li>
   <li><span>5xx/failed ratio</span><strong>{err_ratio(chaos)}</strong></li>
 </ul>
-<p class="links"><a href="/ui/k6-report">k6 report</a> · <a href="http://localhost:3000/d/cryptochaoslab-overview?kiosk" target="_blank">Grafana</a> · <a href="http://localhost:5252" target="_blank">Allure</a></p>'''
+<p class="links"><a href="/ui/k6-report">k6 report</a> · <a href="http://localhost:3000/d/cryptochaoslab-overview?kiosk" target="_blank">Grafana</a> · <a href="http://localhost:9090" target="_blank">Prometheus</a> · <a href="http://localhost:5050/allure-docker-service/projects/default/reports/latest/index.html" target="_blank">Allure</a></p>'''
 
 
 def _secops_html():
@@ -494,8 +501,187 @@ def _security_controls_html():
     return f'<ul class="controls">{items}</ul>'
 
 
-def _cards_html(db):
+
+_K8S_API = None
+
+
+def _k8s_api_base():
+    import os
+    host = os.getenv("KUBERNETES_SERVICE_HOST")
+    port = os.getenv("KUBERNETES_SERVICE_PORT", "443")
+    if not host:
+        return None
+    return f"https://{host}:{port}"
+
+
+def _k8s_token():
+    import os
+    for p in ("/var/run/secrets/kubernetes.io/serviceaccount/token",
+              os.getenv("KUBERNETES_SERVICE_ACCOUNT_TOKEN", "")):
+        if p and os.path.exists(p):
+            with open(p) as f:
+                return f.read().strip()
+    return None
+
+
+def _k8s_get(path, timeout=6):
+    """GET path from Kubernetes API using in-cluster ServiceAccount token."""
+    import json as _json
+    import ssl
+    import urllib.request
+    base = _k8s_api_base()
+    token = _k8s_token()
+    if not base or not token:
+        return None
+    url = f"{base}{path}"
+    try:
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
+                                                   "Accept": "application/json"})
+        ctx = ssl.create_default_context()
+        cacert = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+        if os.path.exists(cacert):
+            ctx.load_verify_locations(cacert)
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as r:
+            return _json.load(r)
+    except Exception:
+        return None
+
+
+def _kubectl(args, timeout=6):
+    import subprocess
+    # In-cluster: try kubernetes REST API first (works inside pods without kubectl binary)
+    if _k8s_api_base() and _k8s_token():
+        ns = "cryptochaoslab"
+        try:
+            # normalize args: [-n NS, get, <resource>, ...] -> GET /api/v1/namespaces/NS/<resource>
+            a = list(args)
+            if "-n" in a:
+                i = a.index("-n")
+                ns = a[i + 1]
+                a = a[:i] + a[i + 2:]
+            if a and a[0] == "get":
+                a = a[1:]
+            if not a:
+                return ""
+            resource = a[0]
+            # expand plural resource short forms
+            rmap = {"pods": "pods", "pod": "pods", "services": "services", "service": "services"}
+            path = f"/api/v1/namespaces/{ns}/{resource}"
+            if resource.startswith("scaledobject"):
+                path = f"/apis/keda.sh/v1alpha1/namespaces/{ns}/scaledobjects"
+            elif resource.startswith("networkchaos") or resource.startswith("podchaos"):
+                path = f"/apis/chaos-mesh.org/v1alpha1/namespaces/{ns}/{resource}"
+            elif resource.startswith("crd"):
+                # get crd networkchaos.chaos-mesh.org -> /apis/apiextensions.k8s.io/v1/customresourcedefinitions/...
+                name = a[1] if len(a) > 1 else ""
+                r = _k8s_get(f"/apis/apiextensions.k8s.io/v1/customresourcedefinitions/{name}", timeout)
+                return name if r and r.get("metadata", {}).get("name") else ""
+            data = _k8s_get(path, timeout)
+            if data is None:
+                return ""
+            items = data.get("items", [])
+            phase_pat = "jsonpath" in (args[-1] if args else "")
+            if resource == "pods" and any("jsonpath" in x for x in args):
+                return " ".join(str(i.get("status", {}).get("phase", "")) for i in items if i.get("status", {}).get("phase"))
+            if resource.startswith("scaledobject"):
+                names = []
+                for it in items:
+                    st = it.get('status', {})
+                    conds = st.get('conditions') or []
+                    names.append(f"{st.get('currentReplicaCount', st.get('originalReplicaCount', '?'))}|{conds[0].get('type','') if conds else ''}|{conds[0].get('status','') if conds else ''}" if conds else "?")
+                if names:
+                    return names[0]
+                return ""
+            if resource in ("networkchaos", "podchaos"):
+                return "\n".join(n for n in [f"{i.get('metadata', {}).get('name')}" for i in items] if n)
+            # default: simple names
+            names = [f"{i.get('metadata', {}).get('name')}" for i in items if i.get("metadata", {}).get("name")]
+            if names:
+                return "\n".join(names)
+            return ""
+        except Exception:
+            pass
+    # fallback: subprocess kubectl (dev machine)
+    try:
+        r = subprocess.run(["kubectl", "--context", "kind-cryptochaoslab", *args],
+                           capture_output=True, text=True, timeout=timeout)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _keda_status():
+    out = _kubectl(["-n", "cryptochaoslab", "get", "scaledobject", "crypto-ledger-worker",
+                    "-o", "jsonpath={.status.currentReplicaCount}|{.status.conditions[0].type}|{.status.conditions[0].status}"])
+    if not out:
+        out = _kubectl(["-n", "cryptochaoslab", "get", "scaledobject", "crypto-ledger-worker", "-o", "simple"])
+        return {"phase": "unknown", "detail": out or "ScaledObject not found / kubectl unavailable"}
+    parts = out.split("|")
+    return {"phase": "ready" if len(parts) >= 3 else "unknown", "detail": out}
+
+
+def _chaos_mesh_status():
+    out = _kubectl(["-n", "cryptochaoslab", "get", "networkchaos", "podchaos", "-o", "name"])
+    cr_out = _kubectl(["get", "crd", "networkchaos.chaos-mesh.org", "-o", "name"])
+    chaos_found = bool(out)
+    return {"enabled": bool(cr_out), "active": len([l for l in out.splitlines() if l.strip()]) if out else 0,
+            "detail": out or "no active NetworkChaos/PodChaos"}
+
+
+def _azurite_blob_count():
+    try:
+        from azure.core.exceptions import ResourceNotFoundError
+
+        from app.storage import CONTAINER, _client
+        client = _client()
+        container = client.get_container_client(CONTAINER)
+        return sum(1 for _ in container.list_blobs(timeout=2))
+    except ResourceNotFoundError:
+        return 0
+    except Exception:
+        return None
+
+
+def _k8s_telemetry_html(db):
+    pods = _kubectl(["-n", "cryptochaoslab", "get", "pods", "-o", "jsonpath={.items[*].status.phase}"])
+    pod_counts = {}
+    for p in pods.split():
+        pod_counts[p] = pod_counts.get(p, 0) + 1
+    ready = pod_counts.get("Running", 0)
+    total = sum(pod_counts.values())
+    keda = _keda_status()
+    chaos = _chaos_mesh_status()
+    blobs = _azurite_blob_count()
+    from sqlalchemy import text
+    try:
+        total_drift = db.execute(text('SELECT COALESCE(SUM(amount), 0) FROM ledger_entries')).scalar()
+        total_drift = _Decimal(str(total_drift or 0))
+        inv_ok = abs(total_drift) <= _Decimal('0.00000001')
+        invariant = f'<span class="{"ok" if inv_ok else "error"}">SUM(amount)={total_drift:.12f} ✓</span>' if inv_ok else f'<span class="error">SUM(amount)={total_drift:.12f} ✗</span>'
+    except Exception as e:
+        invariant = f'<span class="muted">invariant unavailable: {escape(str(e))}</span>'
     return f'''
+<ul class="kv">
+  <li><span>Pods (cryptochaoslab)</span><strong>{ready}/{total} Running{f" ({pod_counts})" if pod_counts else ""}</strong></li>
+  <li><span>KEDA ScaledObject</span><strong>{escape(str(keda["phase"]))} · <span class="muted">{escape(str(keda["detail"]))}</span></strong></li>
+  <li><span>Chaos Mesh</span><strong>{"ready" if chaos["enabled"] else "unavailable"} · {chaos["active"]} active chaos</strong></li>
+  <li><span>Azurite audit-snapshots</span><strong>{blobs if blobs is not None else "unavailable"} blobs</strong></li>
+  <li><span>Double-entry invariant</span><strong>{invariant}</strong></li>
+</ul>'''
+
+
+_FEED_CACHE = {"ts": 0.0, "html": ""}
+
+
+def _cards_html(db):
+    now = time.time()
+    if _FEED_CACHE["html"] and (now - _FEED_CACHE["ts"]) < 5.0:
+        return _FEED_CACHE["html"]
+    html = f'''
+<section class="card" data-testid="card-k8s">
+  <h3>Cloud-Native Telemetry (K8s / KEDA / Chaos Mesh / Azurite)</h3>
+  {_k8s_telemetry_html(db)}
+</section>
 <section class="card" data-testid="card-functional">
   <h3>Functional &amp; Concurrency (pytest)</h3>
   {_pytest_html()}
@@ -514,11 +700,14 @@ def _cards_html(db):
   {_secops_html()}
   {_security_controls_html()}
 </section>'''
+    _FEED_CACHE["ts"] = now
+    _FEED_CACHE["html"] = html
+    return html
 
 
 @router.get("/mission-control", response_class=HTMLResponse)
 def get_mission_control():
-    return HTMLResponse(f'''<!DOCTYPE html>
+    return HTMLResponse('''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -526,30 +715,30 @@ def get_mission_control():
 <title>Mission Control — Crypto Chaos Lab</title>
 <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
 <style>
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }}
-  header {{ padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }}
-  h1 {{ font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }}
-  nav a {{ color: #9ad1ff; text-decoration: none; margin-left: 1rem; }}
-  nav a:hover {{ color: #fff; }}
-  main {{ max-width: 1100px; margin: 0 auto; padding: 1.5rem; }}
-  .feed {{ display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill,minmax(480px,1fr)); }}
-  .card {{ background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1rem 1.1rem; }}
-  .card h3 {{ margin: 0 0 .6rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }}
-  .kv {{ list-style: none; padding: 0; margin: 0; font-size: .85rem; }}
-  .kv li {{ display: flex; justify-content: space-between; gap: 1rem; padding: .25rem 0; border-bottom: 1px solid #1e2638; }}
-  .kv li span {{ color: #6b7a99; }}
-  .timeline {{ list-style: none; padding: 0; margin: 0; font-size: .8rem; }}
-  .timeline li {{ padding: .3rem 0; border-bottom: 1px solid #1e2638; }}
-  .ts {{ color: #6b7a99; font-size: .75rem; }}
-  .tag {{ font-weight: 700; font-size: .72rem; }}
-  .muted {{ color: #6b7a99; }}
-  .ok {{ color: #7ee0a3; }} .error {{ color: #ff9aa8; }}
-  .drift-badge {{ font-weight: 700; }}
-  .links {{ margin-top: .6rem; font-size: .85rem; }}
-  .links a {{ color: #9ad1ff; }}
-  .controls {{ padding-left: 1.2rem; font-size: .78rem; color: #c8d2e8; }}
-  .controls li {{ margin: .15rem 0; }}
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }
+  header { padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }
+  h1 { font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }
+  nav a { color: #9ad1ff; text-decoration: none; margin-left: 1rem; }
+  nav a:hover { color: #fff; }
+  main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+  .feed { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill,minmax(480px,1fr)); }
+  .card { background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1rem 1.1rem; }
+  .card h3 { margin: 0 0 .6rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }
+  .kv { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+  .kv li { display: flex; justify-content: space-between; gap: 1rem; padding: .25rem 0; border-bottom: 1px solid #1e2638; }
+  .kv li span { color: #6b7a99; }
+  .timeline { list-style: none; padding: 0; margin: 0; font-size: .8rem; }
+  .timeline li { padding: .3rem 0; border-bottom: 1px solid #1e2638; }
+  .ts { color: #6b7a99; font-size: .75rem; }
+  .tag { font-weight: 700; font-size: .72rem; }
+  .muted { color: #6b7a99; }
+  .ok { color: #7ee0a3; } .error { color: #ff9aa8; }
+  .drift-badge { font-weight: 700; }
+  .links { margin-top: .6rem; font-size: .85rem; }
+  .links a { color: #9ad1ff; }
+  .controls { padding-left: 1.2rem; font-size: .78rem; color: #c8d2e8; }
+  .controls li { margin: .15rem 0; }
 </style>
 </head>
 <body>
@@ -558,7 +747,7 @@ def get_mission_control():
   <nav><a href="/">← Wallet</a></nav>
 </header>
 <main>
-  <div id="mission-feed" data-testid="mission-feed" hx-get="/ui/mission-control/feed" hx-trigger="every 2s" hx-swap="innerHTML">
+  <div id="mission-feed" data-testid="mission-feed" hx-get="/ui/mission-control/feed" hx-trigger="load, every 5s" hx-swap="innerHTML">
     <p class="muted">Loading mission control…</p>
   </div>
 </main>

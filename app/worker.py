@@ -1,7 +1,12 @@
-import os, json, time
+import json
+import os
+import time
 from decimal import Decimal
+
 from redis.sentinel import Sentinel
 from sqlalchemy import create_engine, text
+
+from app.storage import upload_snapshot
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 _sentinel = None
@@ -35,9 +40,12 @@ def process(job):
     global audit_verified_total
     tx_id = job.get("tx_id")
     with engine.begin() as conn:
+        _is_sqlite = DATABASE_URL.startswith("sqlite")
+        if isinstance(tx_id, str):
+            tx_id = tx_id.replace("-", "")
         if not tx_id:
-            return {"tx_id": tx_id, "status": "SKIPPED"}
-        row = conn.execute(text("SELECT status FROM journal_transactions WHERE id=:id FOR UPDATE"), {"id": tx_id}).first()
+                return {"tx_id": tx_id, "status": "SKIPPED"}
+        row = conn.execute(text("SELECT status FROM journal_transactions WHERE id=:id" + ("" if _is_sqlite else " FOR UPDATE")), {"id": tx_id}).first()
         if not row:
             print(f"[worker] journal transaction {tx_id} not found")
             return {"tx_id": tx_id, "status": "NOT_FOUND"}
@@ -62,6 +70,31 @@ def process(job):
         return {"tx_id": tx_id, "status": "FLAGGED"}
 
 
+def archive_batch(tx_id, result):
+    try:
+        if isinstance(tx_id, str):
+            tx_id = tx_id.replace("-", "")
+        with engine.begin() as conn:
+            row = conn.execute(text("SELECT id, status FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
+            agg = conn.execute(text("SELECT COALESCE(SUM(amount),0), COUNT(*) FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).first()
+            drift = abs(Decimal(str(agg[0] if agg else 0)))
+            snapshot = {
+                "tx_id": tx_id,
+                "status": row[1] if row else None,
+                "total_amount": str(agg[0] if agg else 0),
+                "entry_count": int(agg[1]) if agg else 0,
+                "drift": str(drift),
+                "result": result,
+                "timestamp": time.time(),
+            }
+            name = upload_snapshot(snapshot)
+            print(f"[worker] archived snapshot {name} (drift={drift})")
+            return name
+    except Exception as e:
+        print(f"[worker] archival failed: {e}")
+        return None
+
+
 def run():
     while True:
         try:
@@ -73,8 +106,11 @@ def run():
             _, payload = raw
             job = json.loads(payload)
             print(f"Processing settlement job: {job}")
+            time.sleep(0.5)
             result = process(job)
             print(f"Completed: {result}")
+            if result.get("tx_id") and result.get("status") in ("SETTLED",):
+                archive_batch(result["tx_id"], result)
         except Exception as e:
             print(f"Worker error: {e}")
             try:

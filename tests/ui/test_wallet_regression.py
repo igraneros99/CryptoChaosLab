@@ -1,12 +1,12 @@
-import re
 import base64
 import os
+import re
 
 import allure
 import pytest
 from playwright.sync_api import sync_playwright
 
-BASE_URL = os.getenv("UI_BASE_URL", "http://localhost:8000")
+BASE_URL = os.getenv("UI_BASE_URL", "http://127.0.0.1:8088")
 
 
 @pytest.mark.regression
@@ -53,7 +53,7 @@ def test_full_flow_deposit_withdraw_swap_overdraft():
             page.select_option('[data-testid="swap-form"] select[name=to_account_id]', dst_id)
             page.locator('[data-testid="swap-form"] input.amt').nth(0).fill("0.25")
             page.click('[data-testid="swap-form"] button[type=submit]')
-            page.locator('[data-testid="banner"]', has_text=re.compile(r"swap settled", re.I)).wait_for(state="visible", timeout=15000)
+            page.locator('[data-testid="banner"]', has_text=re.compile(r"swap settled", re.IGNORECASE)).wait_for(state="visible", timeout=15000)
         with allure.step("Verify overdraft rejection banner"):
             dst_card = page.locator(f'[data-testid="account-card"][data-account-id="{dst_id}"]')
             wd_form = dst_card.locator('[data-testid="tx-form"]').nth(1)
@@ -71,11 +71,16 @@ def test_full_flow_deposit_withdraw_swap_overdraft():
 @allure.story("Regression")
 def test_haproxy_and_grafana_health():
     import urllib.request
-    with allure.step("Check HAProxy stats on :8404"):
-        req = urllib.request.Request("http://localhost:8404/", headers={
-            "Authorization": "Basic " + base64.b64encode(b"admin:admin").decode()})
-        with urllib.request.urlopen(req, timeout=5) as r:
-            assert r.status == 200
+    if ":8088" in BASE_URL:
+        with allure.step("Check K8s API readiness on :8088"):
+            with urllib.request.urlopen(f"{BASE_URL}/health/ready", timeout=5) as r:
+                assert r.status == 200
+    else:
+        with allure.step("Check HAProxy stats on :8404"):
+            req = urllib.request.Request("http://localhost:8404/", headers={
+                "Authorization": "Basic " + base64.b64encode(b"admin:admin").decode()})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                assert r.status == 200
     with allure.step("Check Grafana on :3000"):
         with urllib.request.urlopen("http://localhost:3000/api/health", timeout=5) as r:
             assert r.status == 200

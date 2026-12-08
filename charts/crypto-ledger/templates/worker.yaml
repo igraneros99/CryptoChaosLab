@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crypto-ledger-worker
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.replicaCount.worker }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: crypto-ledger
+        app.kubernetes.io/component: worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: worker
+          image: "{{ .Values.image.workerRepository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          command: ["python", "-m", "app.worker"]
+          env:
+            - name: DATABASE_URL
+              value: {{ .Values.app.databaseUrl | quote }}
+            - name: REDIS_SENTINEL_HOSTS
+              value: {{ .Values.app.redisSentinelHosts | quote }}
+            - name: REDIS_SENTINEL_NAME
+              value: {{ .Values.app.redisSentinelName | quote }}
+            - name: SETTLEMENT_QUEUE
+              value: {{ .Values.app.settlementQueue | quote }}
+            - name: AZURE_STORAGE_ENDPOINT
+              value: {{ .Values.app.azureStorageEndpoint | quote }}
+            - name: AZURE_STORAGE_ACCOUNT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "crypto-ledger.fullname" . }}-app
+                  key: azure-storage-account-key
+            - name: AZURE_STORAGE_CONTAINER
+              value: {{ .Values.app.azureStorageContainer | quote }}
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "test -n \"$(find /tmp/worker.alive -mmin -2 2>/dev/null)\""]
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }

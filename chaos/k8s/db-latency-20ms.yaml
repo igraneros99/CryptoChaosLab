@@ -1,0 +1,22 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: db-latency-20ms
+  namespace: cryptochaoslab
+spec:
+  action: delay
+  mode: one
+  selector:
+    labelSelectors:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/component: api
+  target:
+    selector:
+      labelSelectors:
+        app.kubernetes.io/name: crypto-ledger
+        app.kubernetes.io/component: pgbouncer
+    mode: one
+  delay:
+    latency: 20ms
+    jitter: 5ms
+  duration: 30s

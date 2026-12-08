@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-sentinel
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+data:
+  sentinel.conf: |
+    port 26379
+    dir /data
+    sentinel resolve-hostnames yes
+    sentinel announce-hostnames yes
+    sentinel monitor mymaster crypto-ledger-redis-master-0.crypto-ledger-redis-master.cryptochaoslab.svc.cluster.local 6379 2
+    sentinel failover-timeout mymaster 10000
+    sentinel parallel-syncs mymaster 1

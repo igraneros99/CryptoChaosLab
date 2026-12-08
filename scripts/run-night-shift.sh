@@ -2,7 +2,7 @@
 set -u
 
 MAX_ITERATIONS=${1:-10}
-TASK_TIMEOUT=1800
+TASK_TIMEOUT=2400
 REPORT_FILE=".ai/MORNING_REPORT.md"
 
 cd ~/CryptoChaosLab || exit 1
@@ -61,7 +61,7 @@ for ((i=1; i<=MAX_ITERATIONS; i++)); do
   else
     echo "- [FAIL/TIMEOUT code=${EXIT_CODE:-124}] (${ELAPSED}s) $NEXT_TASK — Reverting uncommitted changes." >> "$REPORT_FILE"
     git checkout -- . 2>/dev/null || true
-    git clean -fd -e .venv/ -e infra/terraform.tfstate* 2>/dev/null || true
+    git clean -fd -e .venv/ -e infra/terraform.tfstate* -e infra/k8s/.terraform* 2>/dev/null || true
     break
   fi
 done

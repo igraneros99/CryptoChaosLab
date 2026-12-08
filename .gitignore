@@ -21,3 +21,7 @@ ledger.db
 
 .opencode/bin/
 infra/.terraform/
+infra/k8s/.terraform/
+infra/k8s/terraform.tfstate*
+infra/k8s/.terraform.lock.hcl
+infra/k8s/cryptochaoslab-config

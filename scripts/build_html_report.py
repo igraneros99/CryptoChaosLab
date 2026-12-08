@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build a self-contained reports/latest_report.html from chaos/out artifacts."""
+"""Build a self-contained reports/chaos_validation_report.html (+ latest_report.html) from chaos/out artifacts + live K8s/KEDA/Chaos Mesh/Azurite/Allure telemetry."""
 import json
 import os
-import sys
-from html import escape
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
+from html import escape
 
-OUT = 'reports/latest_report.html'
+OUT = 'reports/chaos_validation_report.html'
+LEGACY_OUT = 'reports/latest_report.html'
 
 
 def read_json(path, default=None):
@@ -26,7 +26,7 @@ def drift():
         with engine.connect() as c:
             total = c.execute(text('SELECT COALESCE(SUM(amount), 0) FROM ledger_entries')).scalar()
         return Decimal(str(total or 0))
-    except Exception as e:
+    except Exception:
         return None
 
 
@@ -39,6 +39,45 @@ def _fmt_dur(d):
         return f'{float(d):.1f}'
     except Exception:
         return '—'
+
+
+
+def run_kubectl(args, timeout=6):
+    import subprocess
+    try:
+        r = subprocess.run(['kubectl', '--context', 'kind-cryptochaoslab', *args],
+                          capture_output=True, text=True, timeout=timeout)
+        return r.stdout.strip() if r.returncode == 0 else ''
+    except Exception:
+        return ''
+
+
+def k8s_telemetry():
+    out = {}
+    raw = run_kubectl(['-n', 'cryptochaoslab', 'get', 'pods', '-o', 'jsonpath={.items[*].status.phase}'])
+    counts = {}
+    for p in raw.split():
+        counts[p] = counts.get(p, 0) + 1
+    out['pods'] = counts
+    out['ready'] = counts.get('Running', 0)
+    out['total'] = sum(counts.values())
+    keda = run_kubectl(['-n', 'cryptochaoslab', 'get', 'scaledobject', 'crypto-ledger-worker',
+                       '-o', 'jsonpath={.status.currentReplicaCount}|{.status.readyReplicas}'])
+    out['keda'] = keda or 'unavailable'
+    chaos = run_kubectl(['-n', 'cryptochaoslab', 'get', 'networkchaos', 'podchaos', '-o', 'name'])
+    out['chaos_active'] = [l for l in chaos.splitlines() if l.strip()] if chaos else []
+    cr = run_kubectl(['get', 'crd', 'networkchaos.chaos-mesh.io', '-o', 'name'])
+    out['chaos_mesh_ready'] = bool(cr)
+    try:
+        from app.storage import CONTAINER, _client
+        container = _client().get_container_client(CONTAINER)
+        out['azurite_blobs'] = sum(1 for _ in container.list_blobs())
+    except Exception:
+        out['azurite_blobs'] = None
+    import os as _os
+    out['allure_url'] = 'http://localhost:5252' if _os.path.isdir('allure-results') or True else 'http://localhost:5252'
+    out['allure_files'] = len([f for f in _os.listdir('allure-results')]) if _os.path.isdir('allure-results') else 0
+    return out
 
 
 def main():
@@ -71,6 +110,7 @@ def main():
     chaos_failed = metric(chaos_m, 'http_req_failed', 'value')
 
     total_drift = drift()
+    k8s = k8s_telemetry()
 
     t_rows = []
     for e in timeline:
@@ -120,7 +160,7 @@ def main():
 <body>
 <header>
   <h1>◆ Crypto Chaos Lab — Latest Report</h1>
-  <div class="sub">Generated {datetime.now(timezone.utc).isoformat(timespec="seconds")} · self-contained, no external dependencies</div>
+  <div class="sub">Generated {datetime.now(UTC).isoformat(timespec="seconds")} · self-contained, no external dependencies</div>
 </header>
 <main>
   <section>
@@ -165,10 +205,28 @@ def main():
     </ul>
   </section>
   <section>
+    <h2>Cloud-Native Telemetry (K8s / KEDA / Chaos Mesh / Azurite / Allure)</h2>
+    <ul class="kv">
+      <li><span>Pods (Running)</span><strong>{k8s["ready"]}/{k8s["total"]}</strong></li>
+      <li><span>Pod phases</span><strong>{escape(str(k8s["pods"]))}</strong></li>
+      <li><span>KEDA scaledobject</span><strong>{escape(str(k8s["keda"]))}</strong></li>
+      <li><span>Chaos Mesh CRDs ready</span><strong>{"yes" if k8s["chaos_mesh_ready"] else "no"}</strong></li>
+      <li><span>Active Chaos Mesh resources</span><strong>{len(k8s["chaos_active"])}</strong></li>
+      <li><span>Azurite blobs</span><strong>{k8s["azurite_blobs"] if k8s["azurite_blobs"] is not None else "unavailable"}</strong></li>
+      <li><span>Allure results (files)</span><strong>{k8s["allure_files"]}</strong></li>
+      <li><span>Allure UI</span><strong><a href="{k8s["allure_url"]}" target="_blank">{k8s["allure_url"]}</a></strong></li>
+    </ul>
+  </section>
+  <section>
     <h2>CI pipeline metadata</h2>
     <ul class="kv">
-      <li><span>metrics.json timestamp</span><strong>{metrics.get("timestamp", "—")}</strong></li>
-      <li><span>up targets</span><strong>{len(metrics.get("up", [])) if isinstance(metrics.get("up"), list) else "—"}</strong></li>
+      <li><span>metrics.json timestamp</span><strong>{metrics.get("ts", metrics.get("timestamp", "—"))}</strong></li>
+      <li><span>result</span><strong>{metrics.get("result", "—")}</strong></li>
+      <li><span>5xx rate</span><strong>{f"{metrics.get('fivexx_rate', 0)*100:.3f}%" if metrics.get("fivexx_rate") is not None else "—"}</strong></li>
+      <li><span>p99 latency</span><strong>{fmt_ms(metrics.get("p99_ms"))}</strong></li>
+      <li><span>zero-drift sum</span><strong>{metrics.get("drift_sum", "—")}</strong></li>
+      <li><span>unbalanced txs</span><strong>{metrics.get("unbalanced_txs", "—")}</strong></li>
+      <li><span>chaos events</span><strong>{metrics.get("chaos_events", "—")}</strong></li>
     </ul>
   </section>
 </main>
@@ -178,7 +236,9 @@ def main():
     os.makedirs('reports', exist_ok=True)
     with open(OUT, 'w') as f:
         f.write(html)
-    print(f'wrote {OUT}')
+    with open(LEGACY_OUT, 'w') as f:
+        f.write(html)
+    print(f'wrote {OUT} and {LEGACY_OUT}')
 
 
 if __name__ == '__main__':

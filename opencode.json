@@ -44,5 +44,22 @@
         "edit": false
       }
     }
+  },
+  "permission": {
+    "websearch": "deny",
+    "webfetch": "deny",
+    "question": "deny"
+  },
+  "mcp": {
+    "playwright": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@playwright/mcp@latest",
+        "--headless"
+      ],
+      "enabled": true
+    }
   }
 }

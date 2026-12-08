@@ -1,11 +1,10 @@
 import os
-import uuid
 
 import allure
 import pytest
 from playwright.sync_api import sync_playwright
 
-BASE_URL = os.getenv("UI_BASE_URL", "http://localhost:8000")
+BASE_URL = os.getenv("UI_BASE_URL", "http://127.0.0.1:8088")
 
 
 @pytest.mark.smoke
