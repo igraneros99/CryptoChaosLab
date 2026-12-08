@@ -57,7 +57,10 @@ spec:
             - name: AZURE_STORAGE_ENDPOINT
               value: "http://crypto-ledger-azurite:10000/devstoreaccount1"
             - name: DATABASE_URL
-              value: {{ .Values.app.databaseUrl | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "crypto-ledger.fullname" . }}-app
+                  key: database-url
             - name: REDIS_SENTINEL_HOSTS
               value: {{ .Values.app.redisSentinelHosts | quote }}
             - name: REDIS_SENTINEL_NAME

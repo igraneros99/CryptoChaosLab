@@ -9,14 +9,11 @@ image:
   pullPolicy: IfNotPresent
 
 app:
-  databaseUrl: "postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger"
   redisSentinelHosts: "crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-2.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-3.cryptochaoslab.svc.cluster.local:26379"
   redisSentinelName: "mymaster"
   settlementQueue: "settlement_queue"
   azureStorageEndpoint: "http://crypto-ledger-azurite:10000/devstoreaccount1"
-  azureStorageAccountKey: "Eby8vdM02xNOcqFlqUwJPLlmEAnq0iS2P8yJ2l2vEaM4uJ4yMqK0q3W5d6i7k8l9m0n="
   azureStorageContainer: "audit-snapshots"
-  jwtSecret: "dev-only-secret-change-me"
 
 postgres:
   image: postgres:16
@@ -24,7 +21,6 @@ postgres:
   port: 5432
   database: ledger
   user: ledger
-  password: ledger
   service:
     port: 5432
 
