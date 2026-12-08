@@ -744,7 +744,7 @@ def get_mission_control():
 <body>
 <header>
   <h1 data-testid="mission-title">◆ Crypto Chaos Lab · Mission Control</h1>
-  <nav><a href="/">← Wallet</a></nav>
+  <nav><a href="/">← Wallet</a><a href="http://localhost:4466" target="_blank" rel="noopener">Headlamp (:4466)</a><a href="http://127.0.0.1:8090" target="_blank" rel="noopener">ArgoCD (:8090)</a></nav>
 </header>
 <main>
   <div id="mission-feed" data-testid="mission-feed" hx-get="/ui/mission-control/feed" hx-trigger="load, every 5s" hx-swap="innerHTML">
