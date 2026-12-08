@@ -1,10 +1,10 @@
 import pytest
-from pytest_bdd import scenarios, given, when, then
+from pytest_bdd import given, scenarios, then, when
 
 from tests.bdd.pages.base_page import BASE_URL
 from tests.bdd.pages.login_page import LoginPage
-from tests.bdd.pages.wallet_page import WalletPage
 from tests.bdd.pages.mission_control_page import MissionControlPage
+from tests.bdd.pages.wallet_page import WalletPage
 
 scenarios("../features/ui_mission_control.feature")
 

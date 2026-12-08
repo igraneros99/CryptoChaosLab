@@ -7,8 +7,9 @@ tmp_dir = tempfile.mkdtemp(prefix="ledger-bdd-")
 os.environ["DATABASE_URL"] = f"sqlite:///{tmp_dir}/bdd.db"
 os.environ["JWT_SECRET"] = "test-secret"
 
-import app.main as main_module
 from fastapi.testclient import TestClient
+
+import app.main as main_module
 
 SECRET = "test-secret"
 
@@ -38,5 +39,6 @@ def page(browser):
 
 
 def tok(sub, secret=SECRET):
-    import jwt, time
+
+    import jwt
     return jwt.encode({"sub": sub}, secret, algorithm="HS256")

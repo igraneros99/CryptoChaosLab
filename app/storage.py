@@ -2,8 +2,9 @@ import hashlib
 import json
 import os
 import time
-from azure.core.exceptions import ResourceExistsError
+
 from azure.core.credentials import AzureNamedKeyCredential
+from azure.core.exceptions import ResourceExistsError
 from azure.storage.blob import BlobServiceClient
 
 ENDPOINT = os.getenv("AZURE_STORAGE_ENDPOINT", "http://127.0.0.1:10000/devstoreaccount1")

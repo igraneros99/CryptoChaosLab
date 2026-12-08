@@ -2,8 +2,8 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from uuid import uuid4
 
-from pytest_bdd import scenarios, given, when, then, parsers
 from fastapi.testclient import TestClient
+from pytest_bdd import given, parsers, scenarios, then, when
 
 import app.main as main_module
 from tests.bdd.conftest import tok

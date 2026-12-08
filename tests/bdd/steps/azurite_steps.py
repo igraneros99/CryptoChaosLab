@@ -2,10 +2,9 @@ import time
 from uuid import uuid4
 
 import pytest
-from pytest_bdd import scenarios, given, when, then
+from pytest_bdd import given, scenarios, then, when
 
-import app.storage as storage
-from app import worker
+from app import storage, worker
 from tests.bdd.conftest import tok
 
 scenarios("../features/azurite_settlement.feature")

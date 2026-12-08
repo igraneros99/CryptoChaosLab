@@ -1,6 +1,6 @@
-import re
 import base64
 import os
+import re
 
 import allure
 import pytest
@@ -53,7 +53,7 @@ def test_full_flow_deposit_withdraw_swap_overdraft():
             page.select_option('[data-testid="swap-form"] select[name=to_account_id]', dst_id)
             page.locator('[data-testid="swap-form"] input.amt').nth(0).fill("0.25")
             page.click('[data-testid="swap-form"] button[type=submit]')
-            page.locator('[data-testid="banner"]', has_text=re.compile(r"swap settled", re.I)).wait_for(state="visible", timeout=15000)
+            page.locator('[data-testid="banner"]', has_text=re.compile(r"swap settled", re.IGNORECASE)).wait_for(state="visible", timeout=15000)
         with allure.step("Verify overdraft rejection banner"):
             dst_card = page.locator(f'[data-testid="account-card"][data-account-id="{dst_id}"]')
             wd_form = dst_card.locator('[data-testid="tx-form"]').nth(1)

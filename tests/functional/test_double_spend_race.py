@@ -73,4 +73,4 @@ def test_50_threads_concurrent_withdraw_double_spend_e2e():
             headers={"Authorization": f"Bearer {_tok(owner)}"},
         )
         assert final.status_code == 200
-        assert Decimal(str(final.json()["balance"])) == Decimal("0")
+        assert Decimal(str(final.json()["balance"])) == Decimal(0)

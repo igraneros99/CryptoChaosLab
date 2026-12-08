@@ -1,19 +1,26 @@
 from __future__ import annotations
-from app.models import AccountType
 
+import threading
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-import threading
+
+from app.models import AccountType
 
 _LEDGER_LOCK = threading.RLock()
 
 from app.models import (
-    Account, JournalTransaction, LedgerEntry, TxType, TxStatus, Asset, utcnow,
+    Account,
+    JournalTransaction,
+    LedgerEntry,
+    TxStatus,
+    TxType,
+    utcnow,
 )
+
 
 class LedgerError(Exception):
     pass

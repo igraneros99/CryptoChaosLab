@@ -3,18 +3,24 @@ import uuid
 from decimal import Decimal
 from html import escape
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-import app.ledger as ledger
-from app.models import Account, JournalTransaction, LedgerEntry, AccountType, Asset, TxType
+from app import ledger
+from app.models import (
+    Account,
+    AccountType,
+    Asset,
+    JournalTransaction,
+    LedgerEntry,
+)
 
 router = APIRouter(prefix="/ui", tags=["ui"])
 
 ASSETS = [a.value for a in Asset]
-FEE_POOL_SEED = Decimal("1000000")
+FEE_POOL_SEED = Decimal(1000000)
 
 
 def _session():
@@ -151,7 +157,7 @@ def _workspace_html(db, owner_id, banner=""):
 
 
 def render_page():
-    return f"""<!DOCTYPE html>
+    return """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -159,32 +165,32 @@ def render_page():
 <title>Crypto Chaos Lab Wallet</title>
 <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
 <style>
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }}
-  header {{ padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }}
-  h1 {{ font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }}
-  .owners {{ display: flex; gap: .5rem; }}
-  .owner-btn {{ background: #17203a; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }}
-  .owner-btn.active {{ background: #7ee0a3; color: #0b0f19; font-weight: 700; }}
-  main {{ max-width: 980px; margin: 0 auto; padding: 1.5rem; }}
-  .panel {{ background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1.2rem; }}
-  h2 {{ margin: 0 0 .75rem; color: #9ad1ff; font-size: 1rem; }}
-  h3 {{ margin: 1rem 0 .5rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }}
-  .muted {{ color: #6b7a99; }}
-  .accounts {{ display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); }}
-  .account-card {{ background: #0f1626; border: 1px solid #24304f; border-radius: 8px; padding: .7rem; }}
-  .account-head {{ display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }}
-  .asset-chip {{ background: #1f3a2c; color: #7ee0a3; border: 1px solid #2e5a40; padding: .1rem .45rem; border-radius: 4px; font-size: .75rem; }}
-  .inline-form, .swap-form, .create-form {{ display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .3rem 0; }}
-  input, select {{ background: #0d1424; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .5rem; }}
-  .amt {{ width: 110px; }}
-  button {{ background: #2a5cc2; color: white; border: none; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }}
-  button:hover {{ background: #3a6fe0; }}
-  table.journal {{ width: 100%; border-collapse: collapse; font-size: .85rem; }}
-  table.journal th, table.journal td {{ text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #1e2638; }}
-  .banner {{ padding: .5rem .8rem; border-radius: 6px; margin-bottom: .6rem; font-size: .9rem; }}
-  .banner.ok {{ background: #12301f; border: 1px solid #2e5a40; color: #7ee0a3; }}
-  .banner.error {{ background: #3a1620; border: 1px solid #6e2a3a; color: #ff9aa8; }}
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }
+  header { padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }
+  h1 { font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }
+  .owners { display: flex; gap: .5rem; }
+  .owner-btn { background: #17203a; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }
+  .owner-btn.active { background: #7ee0a3; color: #0b0f19; font-weight: 700; }
+  main { max-width: 980px; margin: 0 auto; padding: 1.5rem; }
+  .panel { background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1.2rem; }
+  h2 { margin: 0 0 .75rem; color: #9ad1ff; font-size: 1rem; }
+  h3 { margin: 1rem 0 .5rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }
+  .muted { color: #6b7a99; }
+  .accounts { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); }
+  .account-card { background: #0f1626; border: 1px solid #24304f; border-radius: 8px; padding: .7rem; }
+  .account-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+  .asset-chip { background: #1f3a2c; color: #7ee0a3; border: 1px solid #2e5a40; padding: .1rem .45rem; border-radius: 4px; font-size: .75rem; }
+  .inline-form, .swap-form, .create-form { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .3rem 0; }
+  input, select { background: #0d1424; color: #d6deeb; border: 1px solid #2a3556; border-radius: 6px; padding: .35rem .5rem; }
+  .amt { width: 110px; }
+  button { background: #2a5cc2; color: white; border: none; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }
+  button:hover { background: #3a6fe0; }
+  table.journal { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  table.journal th, table.journal td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #1e2638; }
+  .banner { padding: .5rem .8rem; border-radius: 6px; margin-bottom: .6rem; font-size: .9rem; }
+  .banner.ok { background: #12301f; border: 1px solid #2e5a40; color: #7ee0a3; }
+  .banner.error { background: #3a1620; border: 1px solid #6e2a3a; color: #ff9aa8; }
 </style>
 </head>
 <body>
@@ -227,7 +233,7 @@ def post_account(
         return HTMLResponse(_workspace_html(db, owner_id, ("Unsupported asset " + asset_up, "error")), status_code=200)
     try:
         acct = Account(owner_id=owner_id, asset=asset_up, account_type=AccountType.USER,
-                       balance=(balance or Decimal("0")), version=0)
+                       balance=(balance or Decimal(0)), version=0)
         db.add(acct)
         db.commit()
         db.refresh(acct)
@@ -303,8 +309,8 @@ def get_journal(owner_id: str = Query("alice"), db: Session = Depends(get_db)):
 
 
 # ---------- Phase A: Mission Control ----------
-import os
 import json
+import os
 from datetime import datetime
 from decimal import Decimal as _Decimal
 
@@ -520,7 +526,9 @@ def _k8s_token():
 
 def _k8s_get(path, timeout=6):
     """GET path from Kubernetes API using in-cluster ServiceAccount token."""
-    import urllib.request, json as _json, ssl
+    import json as _json
+    import ssl
+    import urllib.request
     base = _k8s_api_base()
     token = _k8s_token()
     if not base or not token:
@@ -594,7 +602,6 @@ def _kubectl(args, timeout=6):
         except Exception:
             pass
     # fallback: subprocess kubectl (dev machine)
-    import subprocess
     try:
         r = subprocess.run(["kubectl", "--context", "kind-cryptochaoslab", *args],
                            capture_output=True, text=True, timeout=timeout)
@@ -624,7 +631,8 @@ def _chaos_mesh_status():
 def _azurite_blob_count():
     try:
         from azure.core.exceptions import ResourceNotFoundError
-        from app.storage import _client, CONTAINER
+
+        from app.storage import CONTAINER, _client
         client = _client()
         container = client.get_container_client(CONTAINER)
         return sum(1 for _ in container.list_blobs(timeout=2))
@@ -699,7 +707,7 @@ def _cards_html(db):
 
 @router.get("/mission-control", response_class=HTMLResponse)
 def get_mission_control():
-    return HTMLResponse(f'''<!DOCTYPE html>
+    return HTMLResponse('''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -707,30 +715,30 @@ def get_mission_control():
 <title>Mission Control — Crypto Chaos Lab</title>
 <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
 <style>
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }}
-  header {{ padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }}
-  h1 {{ font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }}
-  nav a {{ color: #9ad1ff; text-decoration: none; margin-left: 1rem; }}
-  nav a:hover {{ color: #fff; }}
-  main {{ max-width: 1100px; margin: 0 auto; padding: 1.5rem; }}
-  .feed {{ display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill,minmax(480px,1fr)); }}
-  .card {{ background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1rem 1.1rem; }}
-  .card h3 {{ margin: 0 0 .6rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }}
-  .kv {{ list-style: none; padding: 0; margin: 0; font-size: .85rem; }}
-  .kv li {{ display: flex; justify-content: space-between; gap: 1rem; padding: .25rem 0; border-bottom: 1px solid #1e2638; }}
-  .kv li span {{ color: #6b7a99; }}
-  .timeline {{ list-style: none; padding: 0; margin: 0; font-size: .8rem; }}
-  .timeline li {{ padding: .3rem 0; border-bottom: 1px solid #1e2638; }}
-  .ts {{ color: #6b7a99; font-size: .75rem; }}
-  .tag {{ font-weight: 700; font-size: .72rem; }}
-  .muted {{ color: #6b7a99; }}
-  .ok {{ color: #7ee0a3; }} .error {{ color: #ff9aa8; }}
-  .drift-badge {{ font-weight: 700; }}
-  .links {{ margin-top: .6rem; font-size: .85rem; }}
-  .links a {{ color: #9ad1ff; }}
-  .controls {{ padding-left: 1.2rem; font-size: .78rem; color: #c8d2e8; }}
-  .controls li {{ margin: .15rem 0; }}
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0f19; color: #d6deeb; }
+  header { padding: 1rem 2rem; border-bottom: 1px solid #1e2638; display: flex; align-items: center; gap: 1rem; }
+  h1 { font-size: 1.2rem; margin: 0; color: #7ee0a3; letter-spacing: .05em; }
+  nav a { color: #9ad1ff; text-decoration: none; margin-left: 1rem; }
+  nav a:hover { color: #fff; }
+  main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+  .feed { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill,minmax(480px,1fr)); }
+  .card { background: #111830; border: 1px solid #1e2638; border-radius: 10px; padding: 1rem 1.1rem; }
+  .card h3 { margin: 0 0 .6rem; color: #7fb7ff; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }
+  .kv { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+  .kv li { display: flex; justify-content: space-between; gap: 1rem; padding: .25rem 0; border-bottom: 1px solid #1e2638; }
+  .kv li span { color: #6b7a99; }
+  .timeline { list-style: none; padding: 0; margin: 0; font-size: .8rem; }
+  .timeline li { padding: .3rem 0; border-bottom: 1px solid #1e2638; }
+  .ts { color: #6b7a99; font-size: .75rem; }
+  .tag { font-weight: 700; font-size: .72rem; }
+  .muted { color: #6b7a99; }
+  .ok { color: #7ee0a3; } .error { color: #ff9aa8; }
+  .drift-badge { font-weight: 700; }
+  .links { margin-top: .6rem; font-size: .85rem; }
+  .links a { color: #9ad1ff; }
+  .controls { padding-left: 1.2rem; font-size: .78rem; color: #c8d2e8; }
+  .controls li { margin: .15rem 0; }
 </style>
 </head>
 <body>

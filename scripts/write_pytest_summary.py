@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Parse pytest-junit.xml into chaos/out/pytest_summary.json and append to pytest_history.json."""
-import json, os
-from datetime import datetime, timezone
+import json
+import os
 import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
 
 xml_path = "chaos/out/pytest-junit.xml"
 if not os.path.exists(xml_path):
@@ -29,7 +30,7 @@ if os.path.exists(history_path):
     except Exception:
         history = []
 entry = {
-    "timestamp": datetime.now(timezone.utc).isoformat(),
+    "timestamp": datetime.now(UTC).isoformat(),
     "tests": tests,
     "passed": tests - failures - errors - skipped,
     "failed": failures + errors,

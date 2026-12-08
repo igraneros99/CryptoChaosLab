@@ -1,10 +1,10 @@
-import os
 import json
+import os
 import uuid
-import jwt
-import redis
 from decimal import Decimal
 
+import jwt
+import redis
 from fastapi import Depends, FastAPI, Header, HTTPException
 from redis.sentinel import Sentinel
 
@@ -58,14 +58,14 @@ def get_current_user(authorization: str | None = Header(None)):
         return sub
     except jwt.PyJWTError:
         raise HTTPException(401, "invalid token")
-from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, text, select
-from sqlalchemy.orm import Session, sessionmaker
-from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
 
-import app.ledger as ledger
-from app.models import Base, Account, JournalTransaction
+from app import ledger
+from app.models import Account, Base, JournalTransaction
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 if DATABASE_URL.startswith("sqlite"):
@@ -74,6 +74,7 @@ else:
     engine = create_engine(DATABASE_URL, pool_size=20, max_overflow=30, pool_pre_ping=True)
 import logging
 import time
+
 for _attempt in range(30):
     try:
         Base.metadata.create_all(engine)
@@ -133,7 +134,7 @@ class AccountIn(BaseModel):
     owner_id: str
     asset: str = "BTC"
     account_type: str = "USER"
-    balance: Decimal = Decimal("0")
+    balance: Decimal = Decimal(0)
 
 
 class AccountOut(BaseModel):
@@ -288,7 +289,9 @@ def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: s
     return _txn_out(txn)
 
 from fastapi.responses import HTMLResponse as _HTMLResponse
-from app.ui import router as ui_router, render_page as _render_page
+
+from app.ui import render_page as _render_page
+from app.ui import router as ui_router
 
 app.include_router(ui_router)
 

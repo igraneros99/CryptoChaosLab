@@ -5,9 +5,8 @@ import os
 import subprocess
 import sys
 import time
-import urllib.request
 import urllib.parse
-import uuid
+import urllib.request
 
 import jwt
 
@@ -119,7 +118,7 @@ def apply_and_run(chaos_file, duration="20s"):
     subprocess.run(["kubectl", "--context", CTX, "apply", "-f", chaos_file], check=True,
                    capture_output=True, text=True)
     TIMELINE.append({
-        "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "ts": datetime.datetime.now(datetime.UTC).isoformat(),
         "phase": name,
         "event": "applied",
         "detail": chaos_file,
@@ -130,7 +129,7 @@ def apply_and_run(chaos_file, duration="20s"):
         time.sleep(3)
         summary = k6(duration=duration, vus=3)
         summary = dict(summary or {})
-        summary["ts"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        summary["ts"] = datetime.datetime.now(datetime.UTC).isoformat()
         summary["vus"] = 3
         summary["duration_s"] = duration
         summary["phase"] = name
@@ -140,7 +139,7 @@ def apply_and_run(chaos_file, duration="20s"):
         subprocess.run(["kubectl", "--context", CTX, "delete", "-f", chaos_file,
                         "--ignore-not-found"], check=False, capture_output=True, text=True)
         TIMELINE.append({
-            "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "ts": datetime.datetime.now(datetime.UTC).isoformat(),
             "phase": name,
             "event": "cleared",
             "detail": "chaos cleared",
@@ -223,7 +222,7 @@ TIMELINE = []
 K6_SUMMARIES = []
 
 def _write_out(final_ok, drift, unbalanced_txs, fivexx, p99_ms):
-    import os, datetime
+    import os
     out = "chaos/out"
     os.makedirs(out, exist_ok=True)
     ts0 = time.strftime("%Y-%m-%dT%H:%M:%S")

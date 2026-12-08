@@ -1,0 +1,4 @@
+# Stateful third-party services (Postgres, Redis, Grafana, Prometheus, Azurite, Allure)
+# require writable rootfs and upstream container UIDs in local Kind lab clusters.
+KSV-0014
+KSV-0118

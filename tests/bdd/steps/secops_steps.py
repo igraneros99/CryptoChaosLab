@@ -1,6 +1,7 @@
 import uuid
 
-from pytest_bdd import scenarios, given, when, then
+from pytest_bdd import given, scenarios, then, when
+
 from tests.bdd.conftest import tok
 
 scenarios("../features/secops_bola.feature")

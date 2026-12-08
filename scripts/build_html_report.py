@@ -2,10 +2,9 @@
 """Build a self-contained reports/chaos_validation_report.html (+ latest_report.html) from chaos/out artifacts + live K8s/KEDA/Chaos Mesh/Azurite/Allure telemetry."""
 import json
 import os
-import sys
-from html import escape
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
+from html import escape
 
 OUT = 'reports/chaos_validation_report.html'
 LEGACY_OUT = 'reports/latest_report.html'
@@ -27,7 +26,7 @@ def drift():
         with engine.connect() as c:
             total = c.execute(text('SELECT COALESCE(SUM(amount), 0) FROM ledger_entries')).scalar()
         return Decimal(str(total or 0))
-    except Exception as e:
+    except Exception:
         return None
 
 
@@ -70,7 +69,7 @@ def k8s_telemetry():
     cr = run_kubectl(['get', 'crd', 'networkchaos.chaos-mesh.io', '-o', 'name'])
     out['chaos_mesh_ready'] = bool(cr)
     try:
-        from app.storage import _client, CONTAINER
+        from app.storage import CONTAINER, _client
         container = _client().get_container_client(CONTAINER)
         out['azurite_blobs'] = sum(1 for _ in container.list_blobs())
     except Exception:
@@ -161,7 +160,7 @@ def main():
 <body>
 <header>
   <h1>◆ Crypto Chaos Lab — Latest Report</h1>
-  <div class="sub">Generated {datetime.now(timezone.utc).isoformat(timespec="seconds")} · self-contained, no external dependencies</div>
+  <div class="sub">Generated {datetime.now(UTC).isoformat(timespec="seconds")} · self-contained, no external dependencies</div>
 </header>
 <main>
   <section>

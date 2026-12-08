@@ -2,7 +2,7 @@
 
 import os
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page
 
 BASE_URL = os.getenv("BASE_URL", os.getenv("UI_BASE_URL", "http://127.0.0.1:8088"))
 

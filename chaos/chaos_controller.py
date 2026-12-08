@@ -3,15 +3,19 @@
 
 Appends timestamped JSON events to chaos/out/timeline.json.
 """
-import json, subprocess, sys, time, os
-from datetime import datetime, timezone
+import json
+import os
+import subprocess
+import sys
+import time
 import urllib.request
+from datetime import UTC, datetime
 
 TIMELINE = 'chaos/out/timeline.json'
 LATENCY_MARKER = 'chaos/out/.latency_start'
 
 def utcnow_iso():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 def append_timeline(phase, event, detail, duration_ms=None, status='INFO'):
     os.makedirs('chaos/out', exist_ok=True)

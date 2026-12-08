@@ -1,4 +1,3 @@
-from uuid import uuid4
 
 from app.main import app  # noqa: F401
 from tests.helpers import make_jwt

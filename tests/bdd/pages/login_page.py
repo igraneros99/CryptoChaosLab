@@ -1,4 +1,4 @@
-from .base_page import BasePage, BASE_URL
+from .base_page import BASE_URL, BasePage
 
 
 class LoginPage(BasePage):
