@@ -8,5 +8,5 @@
 - [x] **V2-T6 (Full Migration to Gherkin BDD + POM):** Install `pytest-bdd`, implement strict Page Object Models in `tests/bdd/pages/`, and migrate/expand all unit, functional, concurrency, SecOps/BOLA, Playwright UI, and Azurite/Chaos assertions into `tests/bdd/features/*.feature` with Allure reporting. Validate with `make bdd-all`.
 - [x] **V2-T7 (v2.0 Release Docs & Unified Reporting):** Update HTMX Mission Control (`/ui/mission-control`) and `scripts/build_html_report.py` to ingest K8s pod/KEDA/Chaos Mesh/Azurite telemetry, rewrite `README.md` and `ARCHITECTURE_GUIDE.md` with K8s/GitOps Mermaid diagrams, and pass `make k8s-ci-pipeline`.
 ## Post-Vacation Follow-ups (on branch feat/v2-k8s-gitops-bdd)
-- [ ] Move host NodePort mapping for `crypto-ledger-api` off `8080` (collides with local `llama-server` on `:8080`) or stop `llama-server` before running live UI tests.
-- [ ] Expose `crypto-ledger-azurite` Service via matching `NodePort` (`31000` -> host `10000`) so `tests/bdd/features/azurite_settlement.feature` executes live instead of skipping.
+- [x] Move host NodePort mapping for `crypto-ledger-api` off `8080` (collides with local `llama-server` on `:8080`) or stop `llama-server` before running live UI tests.
+- [x] Expose `crypto-ledger-azurite` Service via matching `NodePort` (`31000` -> host `10000`) so `tests/bdd/features/azurite_settlement.feature` executes live instead of skipping.

@@ -5,7 +5,7 @@ replicaCount:
 image:
   repository: cryptochaoslab/api
   workerRepository: cryptochaoslab/worker
-  tag: latest
+  tag: v2.0.0
   pullPolicy: IfNotPresent
 
 app:
@@ -29,7 +29,7 @@ postgres:
     port: 5432
 
 pgbouncer:
-  image: edoburu/pgbouncer:latest
+  image: edoburu/pgbouncer:v1.26.1-p0
   service:
     port: 5432
 
@@ -43,7 +43,7 @@ redis:
   sentinelServicePort: 26379
 
 azurite:
-  image: mcr.microsoft.com/azure-storage/azurite:latest
+  image: mcr.microsoft.com/azure-storage/azurite:3.33.0
   port: 10000
 
 prometheus:
@@ -57,7 +57,7 @@ grafana:
   adminPassword: admin
 
 allure:
-  image: frankescobar/allure-docker-service:latest
+  image: frankescobar/allure-docker-service:2.46.2
   port: 5050
 
 keda:

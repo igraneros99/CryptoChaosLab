@@ -52,16 +52,28 @@ spec:
               value: {{ .Values.postgres.host | quote }}
             - name: DB_PORT
               value: "5432"
+            - name: POOL_MODE
+              value: transaction
+            - name: DEFAULT_POOL_SIZE
+              value: "60"
+            - name: MAX_CLIENT_CONN
+              value: "300"
+            - name: QUERY_WAIT_TIMEOUT
+              value: "30"
+            - name: SERVER_IDLE_TIMEOUT
+              value: "30"
             - name: DB_POOL_SIZE
-              value: "20"
+              value: "60"
             - name: DB_DEFAULT_POOL_SIZE
-              value: "20"
+              value: "60"
             - name: AUTH_TYPE
               value: scram-sha-256
             - name: DB_POOLING_MODE
               value: transaction
             - name: DB_MAX_CLIENT_CONN
-              value: "200"
+              value: "300"
+            - name: DB_QUERY_WAIT_TIMEOUT
+              value: "30"
           ports:
             - containerPort: 5432
           readinessProbe:

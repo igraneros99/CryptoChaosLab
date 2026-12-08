@@ -6,7 +6,7 @@ import allure
 import pytest
 from playwright.sync_api import sync_playwright
 
-BASE_URL = os.getenv("UI_BASE_URL", "http://localhost:8000")
+BASE_URL = os.getenv("UI_BASE_URL", "http://127.0.0.1:8088")
 
 
 @pytest.mark.regression
@@ -71,11 +71,16 @@ def test_full_flow_deposit_withdraw_swap_overdraft():
 @allure.story("Regression")
 def test_haproxy_and_grafana_health():
     import urllib.request
-    with allure.step("Check HAProxy stats on :8404"):
-        req = urllib.request.Request("http://localhost:8404/", headers={
-            "Authorization": "Basic " + base64.b64encode(b"admin:admin").decode()})
-        with urllib.request.urlopen(req, timeout=5) as r:
-            assert r.status == 200
+    if ":8088" in BASE_URL:
+        with allure.step("Check K8s API readiness on :8088"):
+            with urllib.request.urlopen(f"{BASE_URL}/health/ready", timeout=5) as r:
+                assert r.status == 200
+    else:
+        with allure.step("Check HAProxy stats on :8404"):
+            req = urllib.request.Request("http://localhost:8404/", headers={
+                "Authorization": "Basic " + base64.b64encode(b"admin:admin").decode()})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                assert r.status == 200
     with allure.step("Check Grafana on :3000"):
         with urllib.request.urlopen("http://localhost:3000/api/health", timeout=5) as r:
             assert r.status == 200

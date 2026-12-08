@@ -471,7 +471,7 @@ def _k6_html():
   <li><span>p99 Δ</span><strong>{_fmt_ms(b99)} → {_fmt_ms(c99)} <em>({delta_p99})</em></strong></li>
   <li><span>5xx/failed ratio</span><strong>{err_ratio(chaos)}</strong></li>
 </ul>
-<p class="links"><a href="/ui/k6-report">k6 report</a> · <a href="http://localhost:3000/d/cryptochaoslab-overview?kiosk" target="_blank">Grafana</a> · <a href="http://localhost:5252" target="_blank">Allure</a></p>'''
+<p class="links"><a href="/ui/k6-report">k6 report</a> · <a href="http://localhost:3000/d/cryptochaoslab-overview?kiosk" target="_blank">Grafana</a> · <a href="http://localhost:9090" target="_blank">Prometheus</a> · <a href="http://localhost:5050/allure-docker-service/projects/default/reports/latest/index.html" target="_blank">Allure</a></p>'''
 
 
 def _secops_html():
@@ -747,7 +747,7 @@ def get_mission_control():
   <nav><a href="/">← Wallet</a></nav>
 </header>
 <main>
-  <div id="mission-feed" data-testid="mission-feed" hx-get="/ui/mission-control/feed" hx-trigger="every 2s" hx-swap="innerHTML">
+  <div id="mission-feed" data-testid="mission-feed" hx-get="/ui/mission-control/feed" hx-trigger="load, every 5s" hx-swap="innerHTML">
     <p class="muted">Loading mission control…</p>
   </div>
 </main>

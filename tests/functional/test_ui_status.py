@@ -1,3 +1,4 @@
+import os
 import pytest
 from playwright.sync_api import sync_playwright
 
@@ -46,12 +47,12 @@ def test_grafana_dashboard_loads():
 
 
 def test_mission_control_page_loads():
-    url = "http://localhost:8000/ui/mission-control"
+    url = f"{os.getenv('UI_BASE_URL', 'http://127.0.0.1:8088')}/ui/mission-control"
     if not _reachable(url):
         pytest.skip("Mission Control UI not reachable")
 
 
 def test_mission_control_feed_loads():
-    url = "http://localhost:8000/ui/mission-control/feed"
+    url = f"{os.getenv('UI_BASE_URL', 'http://127.0.0.1:8088')}/ui/mission-control/feed"
     if not _reachable(url):
         pytest.skip("Mission Control feed not reachable")

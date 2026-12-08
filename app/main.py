@@ -1,3 +1,4 @@
+import threading
 import json
 import os
 import uuid
@@ -20,21 +21,24 @@ def _sentinel_hosts():
     return [(h.strip().split(":")[0], int(h.strip().split(":")[1])) for h in raw.split(",") if h.strip()]
 
 
-def get_redis():
-    """Lazily discover Redis master via Sentinel; reconnect on RedisError."""
+_redis_lock = threading.Lock()
+
+
+def get_redis(force_refresh: bool = False):
+    """Thread-safe lazy discovery of Redis master via Sentinel."""
     global _sentinel_client, _redis_master
-    try:
-        if _redis_master is None:
-            _sentinel_client = Sentinel(_sentinel_hosts(), socket_timeout=5)
-            _redis_master = _sentinel_client.master_for(_SENTINEL_NAME, socket_timeout=10)
-        _redis_master.ping()
-        return _redis_master
-    except redis.RedisError:
-        _sentinel_client = None
-        _redis_master = None
-        _sentinel_client = Sentinel(_sentinel_hosts(), socket_timeout=5)
-        _redis_master = _sentinel_client.master_for(_SENTINEL_NAME, socket_timeout=10)
-        _redis_master.ping()
+    with _redis_lock:
+        if force_refresh or _redis_master is None:
+            _sentinel_client = Sentinel(
+                _sentinel_hosts(),
+                socket_timeout=1.5,
+                socket_connect_timeout=1.5,
+            )
+            _redis_master = _sentinel_client.master_for(
+                _SENTINEL_NAME,
+                socket_timeout=2.0,
+                socket_connect_timeout=1.5,
+            )
         return _redis_master
 
 
@@ -71,7 +75,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
-    engine = create_engine(DATABASE_URL, pool_size=20, max_overflow=30, pool_pre_ping=True)
+    engine = create_engine(DATABASE_URL, pool_size=5, max_overflow=10, pool_recycle=60, connect_args={"prepare_threshold": None})
 import logging
 import time
 
@@ -252,10 +256,15 @@ def create_transaction(
             )
         else:
             raise ledger.LedgerError(f"unknown tx_type {tx_type}")
+        payload_job = json.dumps({"tx_id": str(txn.id), "tx_type": tx_type, "owner_id": owner_id})
+        queue_name = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")
         try:
-            get_redis().rpush(os.getenv("SETTLEMENT_QUEUE", "settlement_jobs"), json.dumps({"tx_id": str(txn.id), "tx_type": tx_type, "owner_id": owner_id}))
+            get_redis().rpush(queue_name, payload_job)
         except redis.RedisError:
-            WORKER_ENQUEUE_ERRORS.inc()
+            try:
+                get_redis(force_refresh=True).rpush(queue_name, payload_job)
+            except redis.RedisError:
+                WORKER_ENQUEUE_ERRORS.inc()
         return _txn_out(txn)
     except ledger.InsufficientFunds as e:
         ERROR_COUNT.labels(type="insufficient_funds").inc()

@@ -7,10 +7,14 @@ metadata:
 spec:
   type: NodePort
   ports:
-    - name: http
+    - name: ui
+      port: 5252
+      targetPort: 5252
+      nodePort: 30525
+    - name: api
       port: 5050
       targetPort: 5050
-      nodePort: 30525
+      nodePort: 30526
   selector:
     app.kubernetes.io/name: crypto-ledger
     app.kubernetes.io/component: allure
@@ -38,6 +42,13 @@ spec:
         - name: allure
           image: {{ .Values.allure.image }}
           imagePullPolicy: IfNotPresent
+          env:
+            - name: CHECK_RESULTS_EVERY_SECONDS
+              value: "NONE"
+            - name: KEEP_HISTORY
+              value: "TRUE"
+            - name: KEEP_HISTORY_LATEST
+              value: "25"
           ports:
             - containerPort: 5050
           readinessProbe:
@@ -46,5 +57,23 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 10
           resources:
-            requests: { cpu: "100m", memory: "128Mi" }
+            requests: { cpu: "100m", memory: "256Mi" }
             limits: { cpu: "500m", memory: "512Mi" }
+        - name: allure-ui
+          image: frankescobar/allure-docker-service-ui:8.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: ALLURE_DOCKER_PUBLIC_API_URL
+              value: "http://127.0.0.1:5050"
+            - name: ALLURE_DOCKER_PRIVATE_API_URL
+              value: "http://crypto-ledger-allure:5050"
+          ports:
+            - containerPort: 5252
+          readinessProbe:
+            tcpSocket:
+              port: 5252
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "50m", memory: "128Mi" }
+            limits: { cpu: "250m", memory: "256Mi" }

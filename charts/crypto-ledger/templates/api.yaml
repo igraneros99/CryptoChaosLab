@@ -46,6 +46,9 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           ports:
             - containerPort: 8000
+          volumeMounts:
+            - name: chaos-out
+              mountPath: /srv/chaos/out
           env:
             - name: AZURE_STORAGE_ENDPOINT
               value: "http://crypto-ledger-azurite:10000/devstoreaccount1"
@@ -68,15 +71,23 @@ spec:
               port: 8000
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
           livenessProbe:
             httpGet:
               path: /health/live
               port: 8000
             initialDelaySeconds: 20
             periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
           resources:
             requests: { cpu: "100m", memory: "256Mi" }
-            limits: { cpu: "1", memory: "512Mi" }
+            limits: { cpu: "1", memory: "768Mi" }
+      volumes:
+        - name: chaos-out
+          emptyDir: {}
+
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

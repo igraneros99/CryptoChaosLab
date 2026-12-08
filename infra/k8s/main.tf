@@ -65,6 +65,16 @@ resource "kind_cluster" "cryptochaoslab" {
         host_port      = 10000
         protocol       = "TCP"
       }
+      extra_port_mappings {
+        container_port = 30900
+        host_port      = 9090
+        protocol       = "TCP"
+      }
+      extra_port_mappings {
+        container_port = 30526
+        host_port      = 5050
+        protocol       = "TCP"
+      }
     }
 
     node {

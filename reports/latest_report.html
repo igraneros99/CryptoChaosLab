@@ -27,36 +27,36 @@
 <body>
 <header>
   <h1>◆ Crypto Chaos Lab — Latest Report</h1>
-  <div class="sub">Generated 2026-12-07T23:22:54+00:00 · self-contained, no external dependencies</div>
+  <div class="sub">Generated 2026-12-08T19:51:14+00:00 · self-contained, no external dependencies</div>
 </header>
 <main>
   <section>
     <h2>Functional &amp; Concurrency (pytest)</h2>
     <ul class="kv">
-      <li><span>Tests</span><strong>31</strong></li>
-      <li><span>Passed</span><strong class="ok">31</strong></li>
+      <li><span>Tests</span><strong>44</strong></li>
+      <li><span>Passed</span><strong class="ok">43</strong></li>
       <li><span>Failed/Error</span><strong class="error">0</strong></li>
-      <li><span>Skipped</span><strong>0</strong></li>
+      <li><span>Skipped</span><strong>1</strong></li>
       <li><span>Zero-sum drift</span><strong class="ok">0.000000000000</strong></li>
     </ul>
     <h3>Recent pytest runs</h3>
     <ul class="kv">
-      <li><span>2026-12-04T15:34:22</span><strong>31/31 passed, 0 failed, 7.1s</strong></li><li><span>2026-12-04T06:02:31</span><strong>31/31 passed, 0 failed, 6.2s</strong></li><li><span>2026-12-04T04:40:31</span><strong>31/31 passed, 0 failed, 7.0s</strong></li><li><span>2026-12-04T03:53:57</span><strong>31/31 passed, 0 failed, 6.1s</strong></li><li><span>2026-12-04T03:45:06</span><strong>31/31 passed, 0 failed, 7.8s</strong></li>
+      <li><span>2026-12-08T19:43:23</span><strong>43/44 passed, 0 failed, 9.0s</strong></li><li><span>2026-12-08T19:40:09</span><strong>43/44 passed, 0 failed, 10.0s</strong></li><li><span>2026-12-08T17:49:50</span><strong>43/44 passed, 0 failed, 9.2s</strong></li><li><span>2026-12-08T17:45:25</span><strong>43/44 passed, 0 failed, 8.5s</strong></li><li><span>2026-12-08T17:01:30</span><strong>43/44 passed, 0 failed, 8.6s</strong></li>
     </ul>
   </section>
   <section>
     <h2>Chaos &amp; Failover Timeline</h2>
     <table>
       <thead><tr><th>ts</th><th>phase</th><th>event</th><th>detail</th><th>duration</th><th>status</th></tr></thead>
-      <tbody><tr><td>2026-12-07T23:21:03.945129+00:00</td><td>db-latency-20ms</td><td>applied</td><td>chaos/k8s/db-latency-20ms.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-07T23:21:27.709967+00:00</td><td>db-latency-20ms</td><td>cleared</td><td>chaos cleared</td><td>23881.2 ms</td><td>PASS</td></tr><tr><td>2026-12-07T23:21:37.816879+00:00</td><td>api-pod-kill</td><td>applied</td><td>chaos/k8s/api-pod-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-07T23:22:01.699527+00:00</td><td>api-pod-kill</td><td>cleared</td><td>chaos cleared</td><td>23989.5 ms</td><td>PASS</td></tr><tr><td>2026-12-07T23:22:11.801988+00:00</td><td>redis-master-kill</td><td>applied</td><td>chaos/k8s/redis-master-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-07T23:22:35.598152+00:00</td><td>redis-master-kill</td><td>cleared</td><td>chaos cleared</td><td>23898.5 ms</td><td>PASS</td></tr></tbody>
+      <tbody><tr><td>2026-12-08T19:48:41.314841+00:00</td><td>db-latency-20ms</td><td>applied</td><td>chaos/k8s/db-latency-20ms.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-08T19:49:04.959306+00:00</td><td>db-latency-20ms</td><td>cleared</td><td>chaos cleared</td><td>23766.0 ms</td><td>PASS</td></tr><tr><td>2026-12-08T19:49:15.079818+00:00</td><td>api-pod-kill</td><td>applied</td><td>chaos/k8s/api-pod-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-08T19:49:38.855502+00:00</td><td>api-pod-kill</td><td>cleared</td><td>chaos cleared</td><td>23896.1 ms</td><td>PASS</td></tr><tr><td>2026-12-08T19:49:48.962417+00:00</td><td>redis-master-kill</td><td>applied</td><td>chaos/k8s/redis-master-kill.yaml</td><td>—</td><td>INFO</td></tr><tr><td>2026-12-08T19:50:12.667464+00:00</td><td>redis-master-kill</td><td>cleared</td><td>chaos cleared</td><td>23811.8 ms</td><td>PASS</td></tr></tbody>
     </table>
   </section>
   <section>
     <h2>Load &amp; SLO Verdict (k6)</h2>
     <ul class="kv">
-      <li><span>RPS baseline</span><strong>311.29281682445423</strong></li>
-      <li><span>RPS chaos</span><strong>186.85958287436728</strong></li>
-      <li><span>p95 baseline → chaos</span><strong>23.2 ms → 31.8 ms <em>(+8.7 ms)</em></strong></li>
+      <li><span>RPS baseline</span><strong>282.74938878326896</strong></li>
+      <li><span>RPS chaos</span><strong>298.5495999082469</strong></li>
+      <li><span>p95 baseline → chaos</span><strong>31.2 ms → 27.4 ms <em>(-3.7 ms)</em></strong></li>
       <li><span>p99 baseline → chaos</span><strong>— → — <em>(—)</em></strong></li>
       <li><span>Failed ratio (chaos)</span><strong>0.00%</strong></li>
     </ul>
@@ -80,17 +80,17 @@
       <li><span>Chaos Mesh CRDs ready</span><strong>no</strong></li>
       <li><span>Active Chaos Mesh resources</span><strong>0</strong></li>
       <li><span>Azurite blobs</span><strong>unavailable</strong></li>
-      <li><span>Allure results (files)</span><strong>2006</strong></li>
+      <li><span>Allure results (files)</span><strong>2757</strong></li>
       <li><span>Allure UI</span><strong><a href="http://localhost:5252" target="_blank">http://localhost:5252</a></strong></li>
     </ul>
   </section>
   <section>
     <h2>CI pipeline metadata</h2>
     <ul class="kv">
-      <li><span>metrics.json timestamp</span><strong>2026-12-07T20:22:48</strong></li>
+      <li><span>metrics.json timestamp</span><strong>2026-12-08T16:50:25</strong></li>
       <li><span>result</span><strong>PASS</strong></li>
       <li><span>5xx rate</span><strong>0.000%</strong></li>
-      <li><span>p99 latency</span><strong>49.4 ms</strong></li>
+      <li><span>p99 latency</span><strong>92.0 ms</strong></li>
       <li><span>zero-drift sum</span><strong>0.000000000000000000</strong></li>
       <li><span>unbalanced txs</span><strong>0</strong></li>
       <li><span>chaos events</span><strong>6</strong></li>
