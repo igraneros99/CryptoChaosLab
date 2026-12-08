@@ -10,7 +10,7 @@ image:
 
 app:
   databaseUrl: "postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger"
-  redisSentinelHosts: "crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379"
+  redisSentinelHosts: "crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-2.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-3.cryptochaoslab.svc.cluster.local:26379"
   redisSentinelName: "mymaster"
   settlementQueue: "settlement_queue"
   azureStorageEndpoint: "http://crypto-ledger-azurite:10000/devstoreaccount1"
