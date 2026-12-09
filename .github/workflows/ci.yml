@@ -87,7 +87,7 @@ jobs:
         run: cosign sign --yes ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
 
       - name: Trivy HIGH,CRITICAL gate (${{ matrix.component }})
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@master
         with:
           image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
           severity: HIGH,CRITICAL
@@ -100,13 +100,13 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@master
         with:
           scan-type: config
           scan-ref: charts/
           severity: HIGH,CRITICAL
           exit-code: '1'
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@master
         with:
           scan-type: config
           scan-ref: infra/
@@ -135,6 +135,13 @@ jobs:
         run: |
           kubectl apply -f https://github.com/bitnami/sealed-secrets/releases/download/v0.24.0/sealed-secrets-controller.yaml
           kubectl wait --for=condition=Ready --timeout=180s pod -l name=sealed-secrets-controller -n kube-system
+
+      - name: Build and load api/worker images into kind
+        run: |
+          docker build --target api -t cryptochaoslab/api:v3.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v3.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v3.0.0 --name cryptochaoslab
+          kind load docker-image cryptochaoslab/worker:v3.0.0 --name cryptochaoslab
 
       - name: Sync charts/crypto-ledger via ArgoCD
         run: |

@@ -18,3 +18,19 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: headlamp-oidc
+      jsonPointers:
+        - /data
+    - group: ""
+      kind: Secret
+      name: oidc
+      jsonPointers:
+        - /data
+    - group: apps
+      kind: Deployment
+      name: headlamp
+      jsonPointers:
+        - /spec/template/spec/hostUsers
