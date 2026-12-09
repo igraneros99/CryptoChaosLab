@@ -95,8 +95,8 @@ k8s-down:
 
 k8s-build-load:
 	@TAG=$$(grep -E '^  tag:' charts/crypto-ledger/values.yaml | awk '{print $$2}') && \
-	  docker build -t cryptochaoslab/api:$$TAG -f app/Dockerfile . && \
-	  docker build -t cryptochaoslab/worker:$$TAG -f app/Dockerfile . && \
+	  docker build -t cryptochaoslab/api:$$TAG -f app/Dockerfile --target api . && \
+	  docker build -t cryptochaoslab/worker:$$TAG -f app/Dockerfile --target worker . && \
 	  for img in cryptochaoslab/api:$$TAG cryptochaoslab/worker:$$TAG; do \
 	    for node in $$(kind get nodes --name cryptochaoslab); do \
 	      docker save $$img | docker exec -i $$node ctr --namespace=k8s.io images import --digests --snapshotter=overlayfs - ; \
