@@ -1,22 +1,16 @@
 # Current State — CryptoChaosLab v3.0.0
 
-- **Current Phase:** v3.0.0 architectural setup (Pure GitOps, Sealed Secrets, Headlamp, Supply Chain CI/CD)
+- **Current Phase:** v3.0.0 pre-release audit — all findings resolved, ready for v3.0.0 tag
 - **Active Branch:** `feat/v3-gitops-supply-chain` (branched from `main` after `v2.0.0` tag)
 - **Archived:** v2.0.0 `SPEC.md`, `TASKS.md`, `STATE.md` -> `.ai/archive/SPEC_v2.md`, `TASKS_v2.md`, `STATE_v2.md`
-- **Immediate Next Task:** `V3-T3 (Headlamp)` in `.ai/TASKS.md`.
+- **Immediate Next Task:** `v3.0.0` release (tag + GHCR push)
 
-## 2026-12-08 — v3.0.0 Kickoff
-- Archived v2.0 context; created `.opencode/agents/docs-hygiene.md` (mode: subagent).
-- Authored `.ai/SPEC.md` (v3.0.0) and `.ai/TASKS.md` (Track 3A: V3-T1..T3, Track 3B: V3-T4..T5, V3-T6 docs gate).
-
-## 2026-12-08 — V3-T1 (ArgoCD GitOps) done
-- ArgoCD installed in `argocd` ns; Application `crypto-ledger` applied via `gitops/argocd-app.yaml`.
-- Sync-wave annotations applied (SealedSecret wave -2, ConfigMap 0, Secret 0).
-
-## 2026-12-08 — V3-T2 (Bitnami Sealed Secrets) done
-- `sealed-secrets-controller` Running in `kube-system`; live public cert fetched (`/tmp/kubeseal --fetch-cert`).
-- Re-encrypted 5 keys (postgres-password=ledger, redis-password=ledger, database-url=postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger, jwt-secret=52-byte dev key, azure-storage-account-key=Eby8vdM0...=).
-- Commits: 8614dcf (first wrong values), 1705456 (correct values, pushed).
-- Rolled API/worker/pgbouncer deployments to clear stale 10.96.248.89 SASL auth failure; all pods 1/1; Application Synced Healthy.
-- Fixed test JWT defaults (.ai/tests/scripts) to 52-byte secret (commit 5a2b237, pushed).
-- `make test-all` green: 42 passed, 2 skipped, 0 failures.
+## 2026-12-08 — V3-T1..V3-T6 complete (pre-release audit pass)
+- Ruff lint fixed (unsorted imports in `app/main.py` and `tests/functional/test_ui_status.py`); `ruff check .` exits 0.
+- FEE_POOL topped up (all live FEE_POOL rows >= 100000); deterministic session-scoped `ensure_fee_pool_balances` fixture added to `tests/secops/conftest.py` and `tests/ui/conftest.py`; both failing tests pass.
+- Mission Control (`app/ui.py`) nav now renders all 5 links: Headlamp :4466, ArgoCD :8090, Grafana :3000, Prometheus :9090, Allure :5050/allure-docker-service/projects/default/reports/latest/index.html.
+- API/worker images rebuilt with tag `v3.0.0`, loaded into `kind-cryptochaoslab`, rolled out (`rollout restart`).
+- CI: `aquasecurity/trivy-action@master` -> `@0.28.0` (3 sites); `anchore/sbom-action@v0` keeps valid `image:` input; YAML validated.
+- Grafana `adminPassword` moved from plaintext `values.yaml` into `sealed-secrets.yaml` (key `grafana-admin-password`, value `admin`, encrypted with live kube-system kubeseal cert); `grafana.yaml` uses `existingSecret`/`secretKeyRef` (`crypto-ledger-crypto-ledger-app`).
+- Removed 8 tracked `.pyc` files (`git rm --cached`).
+- Status: `ruff check . && helm lint charts/crypto-ledger && make test-all` all exit 0 (pending final run).

@@ -5,7 +5,7 @@ replicaCount:
 image:
   repository: cryptochaoslab/api
   workerRepository: cryptochaoslab/worker
-  tag: v2.0.0
+  tag: v3.0.0
   pullPolicy: IfNotPresent
 
 app:
@@ -50,7 +50,6 @@ grafana:
   image: grafana/grafana:11.2.2
   port: 3000
   adminUser: admin
-  adminPassword: admin
 
 allure:
   image: frankescobar/allure-docker-service:2.46.2
