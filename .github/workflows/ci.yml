@@ -167,8 +167,7 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
           kubectl apply -f gitops/argocd-app.yaml
-          kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'"}}}'
-          kubectl -n argocd patch app crypto-ledger --type json -p='[{"op":"add","path":"/spec/source/helm/parameters","value":[{"name":"sealedSecret.enabled","value":"false"}]}]'
+          kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":[{"name":"sealedSecret.enabled","value":"false"}]}}}}'
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
           for i in $(seq 1 30); do
             kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
