@@ -137,7 +137,7 @@ jobs:
 
       - name: Install Sealed Secrets controller
         run: |
-          kubectl apply -f https://github.com/bitnami/sealed-secrets/releases/download/v0.24.0/sealed-secrets-controller.yaml
+          kubectl apply -f https://github.com/bitnami/sealed-secrets/releases/download/v0.24.0/controller.yaml
           kubectl wait --for=condition=Ready --timeout=180s pod -l name=sealed-secrets-controller -n kube-system
 
       - name: Build and load api/worker images into kind
