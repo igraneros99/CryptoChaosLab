@@ -128,7 +128,7 @@ jobs:
       - name: Install ArgoCD
         run: |
           kubectl create namespace argocd
-          kubectl apply --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+          kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
           for i in $(seq 1 30); do
             kubectl wait --for=condition=available --timeout=30s deployment/argocd-server -n argocd && break
             echo "argocd-server wait retry $i"; sleep 10
