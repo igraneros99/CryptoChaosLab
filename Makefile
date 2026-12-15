@@ -60,7 +60,11 @@ test-all:
 	PYTHONPATH=. .venv/bin/python scripts/write_pytest_summary.py
 	@bash scripts/allure_sync.sh
 
-.PHONY: test-all
+.PHONY: test-all test-fuzz
+
+test-fuzz:
+	PYTHONPATH=. .venv/bin/pytest tests/fuzz/ -q --tb=short
+
 
 bdd-all:
 	mkdir -p allure-results

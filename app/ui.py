@@ -3,7 +3,7 @@ import uuid
 from decimal import Decimal
 from html import escape
 
-from fastapi import APIRouter, Depends, Form, Query
+from fastapi import APIRouter, Depends, Form, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -49,6 +49,13 @@ def ensure_fee_pools(db):
     if created:
         db.commit()
 
+
+
+def _parse_uuid(value: str, field: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(str(value))
+    except (ValueError, AttributeError, TypeError) as e:
+        raise HTTPException(status_code=400, detail=f"invalid {field}: {value!r}") from e
 
 def _banner(msg, kind="ok"):
     return f'<div class="banner {kind}" data-testid="banner">{escape(msg)}</div>' if msg else ""
@@ -272,8 +279,12 @@ def post_transaction(
     to_account_id: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
+    try:
+        _account_id = _parse_uuid(account_id, "account_id")
+    except HTTPException:
+        return HTMLResponse(_workspace_html(db, owner_id, ("Error: invalid account_id", "error")), status_code=400)
     txn, msg, kind = _post_tx(db, owner_id, tx_type.upper(),
-                              uuid.UUID(account_id), amount, idempotency_key)
+                              _account_id, amount, idempotency_key)
     return HTMLResponse(_workspace_html(db, owner_id, (msg, kind)))
 
 
@@ -289,8 +300,13 @@ def post_swap(
 ):
     ensure_fee_pools(db)
     try:
+        try:
+            _from_id = _parse_uuid(from_account_id, "from_account_id")
+            _to_id = _parse_uuid(to_account_id, "to_account_id")
+        except HTTPException:
+            return HTMLResponse(_workspace_html(db, owner_id, ("Error: invalid account id", "error")), status_code=400)
         txn = ledger.swap(db, idempotency_key,
-                          uuid.UUID(from_account_id), uuid.UUID(to_account_id),
+                          _from_id, _to_id,
                           amount, fee_amount if fee_amount else None)
         msg = f"Swap settled ({txn.status.value})"
         kind = "ok"
