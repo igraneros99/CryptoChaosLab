@@ -184,6 +184,9 @@ jobs:
           done
           echo "Sync timeout after 45 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
 
+      - name: Run live ArgoCD Self-Heal & Prune drill
+        run: bash scripts/gitops_drill.sh
+
       - name: Install Python dependencies
         uses: actions/setup-python@v5
         with:

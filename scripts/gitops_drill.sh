@@ -2,7 +2,7 @@
 # gitops_drill.sh — Phase 3.1 Live GitOps Drill against kind-cryptochaoslab.
 set -uo pipefail
 
-CTX="kind-cryptochaoslab"
+CTX="${KUBECTL_CTX:-$(kubectl config current-context)}"
 NS="cryptochaoslab"
 ARGOCD_NS="argocd"
 APP="crypto-ledger"
@@ -15,7 +15,8 @@ pass() { printf 'PASS: %s\n' "$*"; }
 fail_msg() { printf 'FAIL: %s\n' "$*"; fail=1; }
 
 refresh_sync() {
-  $A annotate application $APP argocd.argoproj.io/refresh=hard argocd.argoproj.io/sync=normal --overwrite >/dev/null
+  $A annotate application $APP argocd.argoproj.io/refresh=hard --overwrite >/dev/null
+  $A patch application $APP --type merge -p '{"operation":{"initiatedBy":{"username":"gitops-drill"},"sync":{"prune":true}}}' >/dev/null
 }
 
 # ---- 1. Self-heal proof ----
@@ -43,7 +44,7 @@ $K annotate configmap gitops-orphan-probe \
   argocd.argoproj.io/tracking-id="crypto-ledger:/ConfigMap:cryptochaoslab/gitops-orphan-probe" --overwrite >/dev/null
 refresh_sync
 pruned=0
-for i in $(seq 1 60); do
+for i in $(seq 1 4); do
   if ! $K get configmap gitops-orphan-probe >/dev/null 2>&1; then pruned=1; break; fi
   echo "poll $i: orphan still present"
   sleep 5
@@ -51,7 +52,7 @@ done
 if [ "$pruned" = "1" ]; then
   pass "orphan ConfigMap pruned by ArgoCD"
 else
-  fail_msg "orphan ConfigMap not pruned within 300s"
+  fail_msg "orphan ConfigMap not pruned within 20s"
   $K delete configmap gitops-orphan-probe --ignore-not-found >/dev/null 2>&1 || true
 fi
 
