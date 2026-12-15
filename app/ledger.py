@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import AccountType
+from app.models import AccountType, OutboxEvent
 
 _LEDGER_LOCK = threading.RLock()
 
@@ -55,6 +55,21 @@ def _assert_settled_balance(session, txn: JournalTransaction):
     ).scalar_one()
     if abs(Decimal(str(total))) > Decimal("0.0000001"):
         raise InvariantViolation(f"tx {txn.id}: entries sum = {total}, expected 0")
+
+
+def _enqueue_outbox(session, txn):
+    payload = {
+        "tx_id": str(txn.id),
+        "idempotency_key": txn.idempotency_key,
+        "tx_type": txn.tx_type.value,
+        "status": txn.status.value,
+    }
+    session.add(OutboxEvent(
+        aggregate_id=txn.id,
+        event_type=f"ledger.{txn.tx_type.value.lower()}",
+        payload=payload,
+        created_at=utcnow(),
+    ))
 
 
 def _record_postings(session, txn, postings: list[tuple[Account, Decimal]]):
@@ -109,6 +124,7 @@ def _deposit_locked(session, idempotency_key: str, account_id, amount: Decimal, 
             raise InsufficientFunds("FEE_POOL insufficient funds for deposit")
         _record_postings(session, txn, [(acct, amount), (fee_pool, -amount)])
         txn.status = TxStatus.SETTLED
+        _enqueue_outbox(session, txn)
         session.commit()
         session.refresh(txn)
         return txn
@@ -157,6 +173,7 @@ def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal)
         session.flush()
         _record_postings(session, txn, [(acct, -amount), (fee_pool, amount)])
         txn.status = TxStatus.SETTLED
+        _enqueue_outbox(session, txn)
         session.commit()
         session.refresh(txn)
         return txn
@@ -219,6 +236,7 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
         else:
             _record_postings(session, txn, [(src, -amount), (dst, amount)])
         txn.status = TxStatus.SETTLED
+        _enqueue_outbox(session, txn)
         session.commit()
         session.refresh(txn)
         return txn

@@ -3,6 +3,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     Column,
     DateTime,
@@ -95,3 +96,26 @@ class LedgerEntry(Base):
 
     transaction = relationship("JournalTransaction", back_populates="entries")
     account = relationship("Account", back_populates="entries")
+
+
+class OutboxStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    PROCESSED = "PROCESSED"
+    FAILED = "FAILED"
+
+
+class OutboxEvent(Base):
+    __tablename__ = "outbox_events"
+    __table_args__ = (
+        Index("ix_outbox_events_status_retry", "status", "next_retry_at"),
+    )
+
+    id = Column(UUIDType, primary_key=True, default=uuid.uuid4)
+    aggregate_id = Column(UUIDType, nullable=False, index=True)
+    event_type = Column(String(255), nullable=False)
+    payload = Column(JSON, nullable=False, default=dict)
+    status = Column(Enum(OutboxStatus, native_enum=False), nullable=False, default=OutboxStatus.PENDING)
+    attempts = Column(Integer, nullable=False, default=0)
+    next_retry_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    processed_at = Column(DateTime(timezone=True), nullable=True)
