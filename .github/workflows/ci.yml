@@ -167,7 +167,8 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
           kubectl apply -f gitops/argocd-app.yaml
-          kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":[{"name":"sealedSecret.enabled","value":"false"}]}}}}'
+          kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'"}}}'
+          kubectl -n argocd patch app crypto-ledger --type json -p='[{"op":"add","path":"/spec/source/helm/parameters/-","value":{"name":"sealedSecret.enabled","value":"false"}}]'
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
           for i in $(seq 1 30); do
             kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
@@ -190,12 +191,23 @@ jobs:
           python-version: '3.12'
       - run: pip install -r app/requirements.txt -r requirements-dev.txt
 
-      - name: Run pytest with double-entry invariant assertions
+      - name: Start API port-forward
+        run: |
+          kubectl -n cryptochaoslab port-forward svc/crypto-ledger-api 8088:8000 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8088/health/live || true)
+            echo "health/live poll $i: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 5
+          done
+          echo "port-forward health check failed"; exit 1
+
+      - name: Run pytest against live ArgoCD-deployed stack
         env:
           UI_BASE_URL: http://127.0.0.1:8088
           API_BASE_URL: http://127.0.0.1:8088
           PYTHONPATH: .
-        run: pytest tests/ -q --tb=short -k "invariant or accounting or ledger or balance" || pytest tests/ -q --tb=short
+        run: pytest tests/unit tests/functional tests/secops -q --tb=short
 
       - name: Assert SUM(amount) == 0 via ledger drift SQL
         run: |
