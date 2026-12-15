@@ -192,6 +192,11 @@ jobs:
 
       - name: Start API port-forward
         run: |
+          for i in $(seq 1 30); do
+            kubectl -n cryptochaoslab get svc crypto-ledger-api > /dev/null 2>&1 && break
+            echo "waiting for svc/crypto-ledger-api ($i)"; sleep 5
+          done
+          kubectl -n cryptochaoslab get svc crypto-ledger-api
           kubectl -n cryptochaoslab port-forward svc/crypto-ledger-api 8088:8000 > /tmp/pf.log 2>&1 &
           PF_PID=$!
           sleep 5
