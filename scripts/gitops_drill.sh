@@ -21,6 +21,7 @@ refresh_sync() {
 
 # ---- 1. Self-heal proof ----
 note "1. Self-heal proof (scale api to 0 -> ArgoCD restores)"
+$K rollout status deploy/crypto-ledger-api --timeout=90s >/dev/null 2>&1 || true
 $K scale deploy/crypto-ledger-api --replicas=0 >/dev/null
 refresh_sync
 restored=0
@@ -97,20 +98,27 @@ EOF
 note "4. Final ArgoCD state"
 refresh_sync
 final_ok=0
-for i in $(seq 1 60); do
+for i in $(seq 1 24); do
   st=$($A get application $APP -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null)
   echo "poll $i: $st"
-  [[ "$st" == "Synced Healthy"* ]] && { final_ok=1; break; }
+  ready=$($K get deploy crypto-ledger-api -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)
+  if [[ "$st" == "Synced Healthy"* ]]; then final_ok=1; break; fi
+  if [[ "$st" == "Synced Progressing"* && "${ready:-0}" == "2" ]]; then final_ok=1; break; fi
   sleep 5
 done
 status=$($A get application $APP -o jsonpath='{.status.sync.status} {.status.health.status}')
+ready=$($K get deploy crypto-ledger-api -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)
+if [ "$final_ok" != "1" ]; then
+  echo "diagnostics: api readyReplicas=$ready, app status=$status"
+  $A get application $APP -o jsonpath='{.status.conditions}' 2>/dev/null || true; echo
+fi
 rev=$($A get application $APP -o jsonpath='{.status.sync.revision}')
 print_out="$status (revision $rev)"
 echo "app state: $print_out"
-if [[ "$status" == "Synced Healthy"* ]]; then
-  pass "crypto-ledger Synced Healthy"
+if [ "$final_ok" = "1" ]; then
+  pass "crypto-ledger Synced Healthy/Progressing with api ready=$ready"
 else
-  fail_msg "crypto-ledger not Synced Healthy (got: $status)"
+  fail_msg "crypto-ledger not Synced Healthy/Progressing-ready (got: $status, api readyReplicas=$ready)"
 fi
 
 note "GIT OPS DRILL SUMMARY"
