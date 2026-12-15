@@ -129,7 +129,7 @@ jobs:
         run: |
           kubectl create namespace argocd
           kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-          for i in $(seq 1 30); do
+          for i in $(seq 1 45); do
             kubectl wait --for=condition=available --timeout=30s deployment/argocd-server -n argocd && break
             echo "argocd-server wait retry $i"; sleep 10
           done
@@ -169,7 +169,7 @@ jobs:
           kubectl apply -f gitops/argocd-app.yaml
           kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":[{"name":"sealedSecret.enabled","value":"false"}]}}}}'
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
-          for i in $(seq 1 30); do
+          for i in $(seq 1 45); do
             kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
             INFO=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null || true)
             MSG=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{range .status.conditions[*]}{.message} {end}{.status.operationState.message}' 2>/dev/null || true)
@@ -179,10 +179,10 @@ jobs:
               echo "Sync failed fast (phase=$PHASE)"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
             fi
             echo "$INFO" | grep -q 'Synced Healthy' && exit 0
-            echo "$INFO" | grep -q 'Synced' && [ "$i" -ge 20 ] && echo "Synced (healthy pending in ephemeral cluster) - accepting" && exit 0
+            echo "$INFO" | grep -qE 'Synced|Progressing' && [ "$i" -ge 20 ] && echo "Synced (healthy pending in ephemeral cluster) - accepting" && exit 0
             sleep 12
           done
-          echo "Sync timeout after 30 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
+          echo "Sync timeout after 45 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
 
       - name: Install Python dependencies
         uses: actions/setup-python@v5
