@@ -1,4 +1,4 @@
-# Architecture Guide — CryptoChaosLab (v3.0)
+# Architecture Guide — CryptoChaosLab (v3.1)
 
 Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite.
 
@@ -24,6 +24,12 @@ flowchart TB
   BROWSER --> ALLURE[Allure UI :5252]
   ARGO[ArgoCD :8090] -.GitOps sync.- NS
 ```
+
+## v3.1 — Safe Legacy Pruning + Live GitOps Drill
+
+- v1 Docker Compose / HAProxy / Toxiproxy layer pruned: `infra/k8s/` (OpenTofu for kind + namespace) is the sole infra source of truth.
+- `make gitops-drill` (`scripts/gitops_drill.sh`) proves live ArgoCD behavior: self-heal (scale api to 0 → restore to 2), prune (orphan ConfigMap deleted by automated prune), sync-wave ordering (-2 SealedSecret/ConfigMap → -1 Postgres/Redis/Azurite → 0 PgBouncer → 1 API/Worker → 2 KEDA/Prometheus/Grafana/Allure) and final `Synced Healthy`.
+- Legacy `make up`/`down`/`chaos-toxiproxy` targets and `scripts/setup_toxiproxy.sh`, `scripts/ci_pipeline.sh` pruned.
 
 ## v3.0.0 GitOps (ArgoCD + Sealed Secrets + Headlamp)
 
@@ -76,6 +82,11 @@ sequenceDiagram
 | Prometheus | http://localhost:30900 |
 
 ## Make targets
+
+- `make gitops-drill` — ArgoCD self-heal/prune/sync-wave proof
+- `make k8s-pause` — pause ArgoCD automation (selfHeal + prune)
+- `make k8s-build-load` — rebuild + load api/worker images into kind
+- `make test-all` — full pytest suite + Allure sync
 
 - `make k8s-up` — OpenTofu kind cluster + namespace
 - `make k8s-deploy` — Helm upgrade/install crypto-ledger
