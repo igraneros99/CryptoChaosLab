@@ -169,7 +169,7 @@ jobs:
           kubectl apply -f gitops/argocd-app.yaml
           kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":[{"name":"sealedSecret.enabled","value":"false"}]}}}}'
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
-          for i in $(seq 1 15); do
+          for i in $(seq 1 30); do
             kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
             INFO=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null || true)
             MSG=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{range .status.conditions[*]}{.message} {end}{.status.operationState.message}' 2>/dev/null || true)
@@ -181,7 +181,7 @@ jobs:
             echo "$INFO" | grep -q 'Synced Healthy' && exit 0
             sleep 12
           done
-          echo "Sync timeout after 15 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
+          echo "Sync timeout after 30 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
 
       - name: Install Python dependencies
         uses: actions/setup-python@v5
