@@ -156,8 +156,17 @@ jobs:
         env:
           GITHUB_SHA: ${{ github.sha }}
         run: |
+          kubectl create namespace cryptochaoslab --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n cryptochaoslab create secret generic crypto-ledger-crypto-ledger-app \
+            --from-literal=azure-storage-account-key=devstoreaccount1\
+            --from-literal=database-url=postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger\
+            --from-literal=grafana-admin-password=admin\
+            --from-literal=jwt-secret=ephemeral-ci-jwt-secret-change-me\
+            --from-literal=postgres-password=ledger\
+            --from-literal=redis-password=redis\
+            --dry-run=client -o yaml | kubectl apply -f -
           kubectl apply -f gitops/argocd-app.yaml
-          kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'"}}}'
+          kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":["sealedSecret.enabled=false"]}}}}'
           for i in $(seq 1 15); do
             INFO=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null || true)
             MSG=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{range .status.conditions[*]}{.message} {end}{.status.operationState.message}' 2>/dev/null || true)

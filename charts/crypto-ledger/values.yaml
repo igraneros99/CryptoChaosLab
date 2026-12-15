@@ -57,3 +57,6 @@ allure:
 
 keda:
   enabled: true
+
+sealedSecret:
+  enabled: true
