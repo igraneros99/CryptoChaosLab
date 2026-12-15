@@ -9,6 +9,10 @@ spec:
     repoURL: https://github.com/igraneros99/CryptoChaosLab.git
     targetRevision: feat/v3-gitops-supply-chain
     path: charts/crypto-ledger
+    helm:
+      parameters:
+        - name: sealedSecret.enabled
+          value: "false"
   destination:
     server: https://kubernetes.default.svc
     namespace: cryptochaoslab
