@@ -137,7 +137,7 @@ jobs:
 
       - name: Install KEDA CRDs
         run: |
-          kubectl apply -f https://github.com/kedacore/keda/releases/download/v2.15.1/crds/keda.yaml
+          kubectl apply -f https://github.com/kedacore/keda/releases/download/v2.15.1/keda-2.15.1-crds.yaml
           kubectl wait --for=condition=Established --timeout=120s crd/scaledobjects.keda.sh
 
       - name: Install Sealed Secrets controller
