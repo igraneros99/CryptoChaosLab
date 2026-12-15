@@ -192,14 +192,17 @@ jobs:
 
       - name: Start API port-forward
         run: |
-          kubectl -n cryptochaoslab port-forward svc/crypto-ledger-api 8088:8000 &
+          kubectl -n cryptochaoslab port-forward svc/crypto-ledger-api 8088:8000 > /tmp/pf.log 2>&1 &
+          PF_PID=$!
+          sleep 5
+          cat /tmp/pf.log || true
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8088/health/live || true)
             echo "health/live poll $i: $code"
             [ "$code" = "200" ] && exit 0
             sleep 5
           done
-          echo "port-forward health check failed"; exit 1
+          echo "port-forward health check failed"; cat /tmp/pf.log || true; kubectl -n cryptochaoslab get pods -o wide; exit 1
 
       - name: Run pytest against live ArgoCD-deployed stack
         env:
