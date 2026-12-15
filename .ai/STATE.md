@@ -14,3 +14,9 @@
 - Grafana `adminPassword` moved from plaintext `values.yaml` into `sealed-secrets.yaml` (key `grafana-admin-password`, value `admin`, encrypted with live kube-system kubeseal cert); `grafana.yaml` uses `existingSecret`/`secretKeyRef` (`crypto-ledger-crypto-ledger-app`).
 - Removed 8 tracked `.pyc` files (`git rm --cached`).
 - Status: `ruff check . && helm lint charts/crypto-ledger && make test-all` all exit 0 (pending final run).
+
+## 2026-12-15 — v3.0.0 pre-merge audit complete
+- CI fix: pinned `aquasecurity/trivy-action@0.28.0` (3 sites); argocd Install step now retries `kubectl wait` with a 30-iteration loop and final Available-condition assertion. YAML validated.
+- Added `scripts/open_lab_urls.sh` + `make open-ui` (idempotent port-forwards, HTTP wait, browser launch via xdg-open/brave-browser).
+- Audit: ArgoCD `crypto-ledger` + `headlamp` Synced Healthy; `Secret/crypto-ledger-crypto-ledger-app` decrypts from SealedSecret; `ruff check .`, `helm lint`, `make test-all` (42 passed, 2 skipped) all exit 0.
+- v3.0.0 ready for `main` merge.

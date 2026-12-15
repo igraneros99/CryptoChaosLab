@@ -87,7 +87,7 @@ jobs:
         run: cosign sign --yes ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
 
       - name: Trivy HIGH,CRITICAL gate (${{ matrix.component }})
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
           severity: HIGH,CRITICAL
@@ -100,13 +100,13 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@master
+      - uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: config
           scan-ref: charts/
           severity: HIGH,CRITICAL
           exit-code: '1'
-      - uses: aquasecurity/trivy-action@master
+      - uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: config
           scan-ref: infra/
@@ -129,7 +129,11 @@ jobs:
         run: |
           kubectl create namespace argocd
           kubectl apply --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-          kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n argocd
+          for i in $(seq 1 30); do
+            kubectl wait --for=condition=available --timeout=30s deployment/argocd-server -n argocd && break
+            echo "argocd-server wait retry $i"; sleep 10
+          done
+          kubectl get deployment argocd-server -n argocd -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' | grep -q True
 
       - name: Install Sealed Secrets controller
         run: |

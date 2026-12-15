@@ -191,3 +191,7 @@ k8s-ci-pipeline:
 	$(MAKE) k8s-secops-zap
 	$(MAKE) k8s-sync-artifacts
 	.venv/bin/python scripts/build_html_report.py
+
+.PHONY: open-ui
+open-ui:
+	bash scripts/open_lab_urls.sh
