@@ -1,8 +1,8 @@
-# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v3.1)
+# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v4.0.0)
 
 Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster: Helm chart `charts/crypto-ledger`, KEDA `ScaledObject` autoscaling of the audit worker on `settlement_queue`, Chaos Mesh `NetworkChaos`/`PodChaos`, ArgoCD GitOps sync, `pytest-bdd` + Page Object Model + Allure, and Azurite Blob Storage snapshot archival — all orchestrated through OpenTofu, ArgoCD GitOps and a single `make k8s-ci-pipeline` gate.
 
-> v3.1.0 — v3.0.0 (Pure GitOps + Sealed Secrets + Headlamp + Supply Chain CI/CD) + Safe Legacy Pruning + Live GitOps Drill. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
+> v4.0.0 — Transactional Outbox + OpenTelemetry/Tempo Tracing + Schemathesis Fuzzing + Outbox Chaos. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
 
 ## Quickstart
 
@@ -30,6 +30,7 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 | `make bdd-all` | `pytest-bdd` features + POM + Allure upload to :5252 |
 | `make k8s-ci-pipeline` | All of the above, end-to-end, before any release |
 | `make report-html` | Rebuild `reports/chaos_validation_report.html` |
+| `make test-fuzz` | Schemathesis stateful fuzzing (zero 5xx / zero negative balances / SUM(amount)==0) |
 
 ## Endpoints
 
@@ -37,11 +38,19 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 |---|---|
 | Wallet / Mission Control UI | http://localhost:8088/ui/mission-control |
 | Prometheus | http://localhost:30900 |
+| Grafana Tempo | http://localhost:4318 (OTLP) |
 | Grafana | http://localhost:3000 |
 | Allure UI | http://localhost:5252 |
 | ArgoCD | http://localhost:8090 |
 | Headlamp | http://localhost:4466 |
 | Azurite (audit-snapshots) | http://localhost:10000/devstoreaccount1 |
+
+## v4.0.0 — Transactional Outbox + OTel/Tempo + Schemathesis Fuzzing
+
+- **Transactional Outbox** (`app/models.py`, `app/ledger.py`, `app/relay.py`): `outbox_events` row written atomically inside the double-entry transaction; relay worker uses `SELECT ... FOR UPDATE SKIP LOCKED` with exponential backoff and idempotent Redis/Azurite dispatch.
+- **OpenTelemetry + Grafana Tempo** (`app/tracing.py`, `app/main.py`, `app/worker.py`): end-to-end `traceparent` propagation `FastAPI -> PgBouncer/Postgres -> Outbox -> Redis -> Worker -> Azurite`; OTLP spans exported to Tempo (sync-wave "2", `charts/crypto-ledger/templates/tempo.yaml`); Grafana datasource at `:3000`.
+- **Schemathesis Stateful Fuzzing** (`tests/fuzz/test_schemathesis_invariants.py`): stateful property-based fuzzing against `/openapi.json`; zero 5xx / zero negative balances / `SUM(amount) == 0`; `make test-fuzz`.
+- **Outbox Chaos** (`chaos/outbox_broker_partition.yaml`): Chaos Mesh `NetworkChaos` partition of Redis/Azurite during active writes; BDD proof of zero lost/duplicate ledger events.
 
 ## v3.1 — Safe Legacy Pruning + Live GitOps Drill
 
@@ -62,18 +71,24 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 flowchart LR
   subgraph kind-cryptochaoslab
     A[crypto-ledger-api] -->|REST/JWT| B[postgres-pgbouncer]
-    W[crypto-ledger-worker] -->|dequeue| R[redis master]
-    W -->|audit snapshots| Z[azurite]
+    B --> O[outbox_events]
+    Rly[relay worker] -->|SKIP LOCKED dispatch| R[redis master]
+    Rly --> Z[azurite]
+    W[crypto-ledger-worker] -->|dequeue| R
+    W -->|audit snapshots| Z
     R -->|trigger scaledobject| KEDA[KEDA ScaledObject]
     A --> R
     A --> Z
     KEDA -.scale-to-zero/1..6.-. W
     Chaos[Chaos Mesh] -.NetworkChaos/PodChaos.-. A
+    A -->|OTLP spans| Tempo[Grafana Tempo :4318]
+    W -->|OTLP spans| Tempo
   end
   Browser --> A
   Argo[ArgoCD GitOps] -.sync.-. kind-cryptochaoslab
   Grafana --> A
   Grafana --> Chaos
+  Grafana --> Tempo
   Allure[Allure UI :5252] --> BDD[pytest-bdd + POM]
 ```
 
@@ -104,6 +119,7 @@ sequenceDiagram
 - `SUM(entries.amount) == 0` per transaction and globally, enforced via `SELECT ... FOR UPDATE` in canonical UUID order.
 - `DECIMAL(36, 18)` precision; FEE_POOL balances track system fees.
 - Idempotency-Key scoped per owner; UUID-ordered row locks avoid deadlocks.
+- Transactional outbox: `outbox_events` written in the same transaction; relay dispatch is idempotent + backoff-bounded.
 
 ## Repo layout
 
@@ -111,8 +127,8 @@ sequenceDiagram
 infra/      OpenTofu for kind cluster + namespace (k8s/) — v1 Docker Compose/HAProxy/Toxiproxy layer pruned in v3.1
 charts/     crypto-ledger Helm chart (values.yaml, templates, _helpers.tpl)
 chaos/      k6, chaos_controller, check_slos.sh, run_chaos.sh, k8s/ manifests
-app/        FastAPI ledger (Dockerfile, models.py, ledger.py, main.py, ui.py, worker.py, storage.py)
+app/        FastAPI ledger (Dockerfile, models.py, ledger.py, relay.py, tracing.py, main.py, ui.py, worker.py, storage.py)
 scripts/    gitops_drill.sh, open_lab_urls.sh, k8s_chaos_suite.py, allure_sync.sh, build_html_report.py, write_pytest_summary.py, write_zap_report.py, run-night-shift.sh
-tests/      unit/, functional/, bdd/ (Gherkin + POM), ui/
+tests/      unit/, functional/, bdd/ (Gherkin + POM), fuzz/ (Schemathesis), ui/
 reports/    generated reports
 ```

@@ -1,6 +1,6 @@
-# Architecture Guide — CryptoChaosLab (v3.1)
+# Architecture Guide — CryptoChaosLab (v4.0.0)
 
-Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite.
+Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite + Transactional Outbox + OpenTelemetry/Tempo + Schemathesis Fuzzing.
 
 ## Topology (Mermaid)
 
@@ -9,13 +9,19 @@ flowchart TB
   subgraph K8S["kind-cryptochaoslab (kind multi-node)"]
     subgraph NS["namespace: cryptochaoslab"]
       API[crypto-ledger-api<br/>FastAPI :8088] --> PG[postgres + pgbouncer]
-      API --> REDIS[redis master + replica]
-      API --> AZ[azurite audit-snapshots]
+      PG --> OUTBOX[outbox_events]
+      OUTBOX --> RELAY[relay worker<br/>SKIP LOCKED dispatch]
+      RELAY --> REDIS[redis master + replica]
+      RELAY --> AZ[azurite audit-snapshots]
+      API --> REDIS
       WORKER[crypto-ledger-worker<br/>KEDA-triggered] --> REDIS
       WORKER --> AZ
       KEDA[KEDA ScaledObject<br/>settlement_queue → 1..6 replicas] -.scale.- WORKER
       PROM[prometheus] -.scrape.- API
       GRAF[grafana :3000] -.datasource.- PROM
+      GRAF -.datasource.- TEMPO[grafana tempo :4318]
+      TEMPO[grafana tempo :4318] -.OTLP.- API
+      TEMPO -.OTLP.- WORKER
       CHAOS[Chaos Mesh<br/>NetworkChaos + PodChaos] -.inject.- API
     end
   end
@@ -24,6 +30,13 @@ flowchart TB
   BROWSER --> ALLURE[Allure UI :5252]
   ARGO[ArgoCD :8090] -.GitOps sync.- NS
 ```
+
+## v4.0.0 — Outbox / Tempo / Fuzzing
+
+- **Transactional Outbox** (`app/models.py`, `app/ledger.py`, `app/relay.py`): `outbox_events` row written atomically inside the double-entry transaction; relay worker uses `SELECT ... FOR UPDATE SKIP LOCKED`, idempotent dispatch to Redis/Azurite, exponential backoff.
+- **OpenTelemetry + Grafana Tempo** (`app/tracing.py`, `app/main.py`, `app/worker.py`): `traceparent` propagation across FastAPI → PgBouncer/Postgres → Outbox → Redis → Worker → Azurite; OTLP export to Tempo (sync-wave "2", `charts/crypto-ledger/templates/tempo.yaml`); Grafana datasource provisioned at `:3000`.
+- **Schemathesis Stateful Fuzzing** (`tests/fuzz/test_schemathesis_invariants.py`): stateful OpenAPI fuzzing; zero 5xx / zero negative balances / `SUM(amount) == 0`; `make test-fuzz`.
+- **Outbox Chaos** (`chaos/outbox_broker_partition.yaml`): Chaos Mesh `NetworkChaos` partition of Redis/Azurite during active writes; BDD proof of zero lost/duplicate events.
 
 ## v3.1 — Safe Legacy Pruning + Live GitOps Drill
 
@@ -80,6 +93,7 @@ sequenceDiagram
 | Headlamp | http://localhost:4466 |
 | Azurite | http://localhost:10000/devstoreaccount1 |
 | Prometheus | http://localhost:30900 |
+| Grafana Tempo (OTLP) | http://localhost:4318 |
 
 ## Make targets
 
@@ -95,10 +109,11 @@ sequenceDiagram
 - `make k8s-chaos-suite` — NetworkChaos 20ms + PodChaos kills + k6 SLO 5xx < 0.5%, p95 < 2500ms
 - `make bdd-all` — pytest-bdd + POM + Allure upload
 - `make k8s-ci-pipeline` — lint → health → KEDA → chaos → BDD → report
+- `make test-fuzz` — Schemathesis stateful fuzz (zero 5xx / zero negative balances / SUM(amount)==0)
 
 ## Data model
 
-- Tables: `accounts`, `transactions`, `ledger_entries` (double-entry).
+- Tables: `accounts`, `transactions`, `ledger_entries`, `outbox_events` (double-entry + outbox).
 - Every transaction has >= 2 entries and SUM(entries.amount) == 0 globally.
 - `DECIMAL(36, 18)`; signed amounts (debit +, credit -).
 - JWT (HS256) `sub` must own the account (or FEE_POOL) — BOLA enforcement.
