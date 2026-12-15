@@ -43,7 +43,7 @@ spec:
           image: {{ .Values.azurite.image }}
           env:
             - name: AZURITE_ACCOUNTS
-              value: "devstoreaccount1:Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
+              value: "devstoreaccount1:Eby8vdM02xNOcqFlqUwJPLlmEAnq0iS2P8yJ2l2vEaM4uJ4yMqK0q3W5d6i7k8l9m0n="
           ports:
             - containerPort: 10000
           readinessProbe:

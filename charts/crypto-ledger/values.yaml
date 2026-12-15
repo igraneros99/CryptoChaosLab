@@ -62,5 +62,6 @@ sealedSecret:
   enabled: true
 
 tempo:
+  enabled: true
   image: grafana/tempo:latest
   port: 4318

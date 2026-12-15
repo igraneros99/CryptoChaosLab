@@ -225,6 +225,11 @@ jobs:
           SECOPS_JWT_SECRET: ephemeral-ci-jwt-secret-change-me
         run: pytest tests/unit tests/functional tests/secops -q --tb=short
 
+      - name: Run Schemathesis fuzzing
+        env:
+          PYTHONPATH: .
+        run: make test-fuzz
+
       - name: Assert SUM(amount) == 0 via ledger drift SQL
         run: |
           kubectl --namespace cryptochaoslab exec deploy/crypto-ledger-api -- \
@@ -238,3 +243,25 @@ jobs:
               print(f"SUM(amount) = {total}")
               assert abs(float(total)) < 1e-9, f"Double-entry invariant violated: SUM(amount)={total}"
           PY
+
+      - name: Write ephemeral cluster validation summary
+        if: always()
+        run: |
+          {
+            echo "## Ephemeral Cluster Validation — feat/v4-outbox-otel-fuzzing"
+            echo ""
+            echo "| Check | Result |"
+            echo "|-------|--------|"
+            echo "| Sync Waves (ArgoCD Synced/Healthy) | \"${{ job.status }}\" |"
+            echo "| Self-Heal & Prune drill | see scripts/gitops_drill.sh logs |"
+            echo "| pytest (unit/functional/secops) | see step logs |"
+            echo "| Schemathesis fuzzing | see step logs |"
+            echo "| SUM(amount) == 0 | see SUM step logs |"
+            echo ""
+            echo "```mermaid"
+            echo "flowchart LR"
+            echo "  W0[Sync wave -1: Azurite/Redis/Sentinels] --> W-1[Wave 0: PgBouncer]"
+            echo "  W-1 --> W1[Wave 1: API/Worker/Outbox Relay]"
+            echo "  W1 --> W2[Wave 2: Grafana/Tempo/Prometheus]"
+            echo "```"
+          } >> "$GITHUB_STEP_SUMMARY"
