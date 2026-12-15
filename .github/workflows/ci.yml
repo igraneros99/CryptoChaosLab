@@ -150,12 +150,13 @@ jobs:
       - name: Sync charts/crypto-ledger via ArgoCD
         run: |
           kubectl apply -f gitops/argocd-app.yaml
-          for i in $(seq 1 60); do
+          for i in $(seq 1 120); do
             STATUS=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null || true)
             echo "sync poll $i: $STATUS"
             echo "$STATUS" | grep -q 'Synced Healthy' && break
             sleep 10
           done
+          kubectl describe application crypto-ledger -n argocd | tail -20
           kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' | grep -q 'Synced Healthy'
 
       - name: Install Python dependencies
