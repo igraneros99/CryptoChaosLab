@@ -192,7 +192,11 @@ jobs:
 
       - name: Start API port-forward
         run: |
-          kubectl -n cryptochaoslab wait --for=condition=available --timeout=300s deployment/crypto-ledger-api || { kubectl -n cryptochaoslab get pods -o wide; kubectl -n cryptochaoslab describe deployment crypto-ledger-api; kubectl -n cryptochaoslab get events --sort-by=.metadata.creationTimestamp | tail -20; exit 1; }
+          for i in $(seq 1 60); do
+            kubectl -n cryptochaoslab get deployment crypto-ledger-api > /dev/null 2>&1 && kubectl -n cryptochaoslab wait --for=condition=available --timeout=10s deployment/crypto-ledger-api && break
+            echo "waiting for api deployment ($i)"; sleep 5
+          done
+          kubectl -n cryptochaoslab get deployment crypto-ledger-api
           for i in $(seq 1 30); do
             kubectl -n cryptochaoslab get svc crypto-ledger-api > /dev/null 2>&1 && break
             echo "waiting for svc/crypto-ledger-api ($i)"; sleep 5
