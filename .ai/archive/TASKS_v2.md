@@ -1,0 +1,13 @@
+# CryptoChaosLab v3.0.0 — Execution Backlog
+
+## Track 3A — Pure GitOps, Sealed Secrets & Headlamp (Local Kind)
+- [ ] **V3-T1 (Pure ArgoCD GitOps & Sync Waves):** Configure `gitops/` App-of-Apps on `kind-cryptochaoslab` (ArgoCD `:8090` / NodePort `30890`) with `automated` (`prune: true`, `selfHeal: true`, `ServerSideApply=true`) and `argocd.argoproj.io/sync-wave` annotations across `charts/crypto-ledger/templates/` (Wave -2: Secrets/ConfigMaps; Wave -1: Postgres, Redis Sentinel, Azurite; Wave 0: PgBouncer; Wave 1: API & Worker; Wave 2: KEDA, Prometheus, Grafana, Allure). Replace imperative `make k8s-deploy` with declarative GitOps sync and drift self-healing verification. Validate: `kubectl --context kind-cryptochaoslab -n argocd get application` and `make k8s-health`.
+- [ ] **V3-T2 (Bitnami Sealed Secrets — Zero Hardcoded Secrets):** Deploy `sealed-secrets` controller via ArgoCD into `kube-system`, encrypt Postgres, Redis, JWT HMAC key (>= 32 bytes), and Azurite connection string with `kubeseal` into `charts/crypto-ledger/templates/sealed-secrets.yaml`; remove plaintext `secret.yaml`/hardcoded credentials from `values.yaml`; verify native K8s `Secret` decryption. Validate: `kubectl --context kind-cryptochaoslab -n cryptochaoslab get secret` and `kubectl --context kind-cryptochaoslab -n cryptochaoslab get sealedsecret`.
+- [ ] **V3-T3 (Headlamp Live Cluster Dashboard):** Deploy Headlamp via ArgoCD (`gitops/headlamp-app.yaml`), configure read/admin `ServiceAccount` + token helper in `Makefile` (`make headlamp-token` and port-forward on `localhost:4466`), and add direct Headlamp + ArgoCD (`:8090`) links in Mission Control (`app/ui.py`). Validate: `make headlamp-token` and UI link check in `app/ui.py`.
+
+## Track 3B — Supply Chain Security & Ephemeral Kind CI (GitHub Actions)
+- [ ] **V3-T4 (GHCR Image Build, Syft SBOM & Cosign Signing):** Update `.github/workflows/ci.yml` to build and push multi-stage `api` and `worker` images to `ghcr.io`, generate SPDX/CycloneDX SBOMs with `syft`, sign images keyless/OIDC with `cosign`, and enforce Trivy `HIGH,CRITICAL` gates. Validate: CI workflow green on PR.
+- [ ] **V3-T5 (Ephemeral Kind + ArgoCD CI Gate):** Add CI job in `.github/workflows/ci.yml` that spins up an ephemeral `kind` cluster, bootstraps ArgoCD + Sealed Secrets, syncs `charts/crypto-ledger`, and runs `pytest` + invariant assertions (`SUM(amount) == 0`) on PRs. Validate: CI workflow green on PR.
+
+## Milestone Gate
+- [ ] **V3-T6 (Docs Hygiene & Deprecated Audit):** Delegate to `@docs-hygiene` to scan deprecated Kubernetes/Helm/Python/GitHub Actions patterns, update `README.md` and `ARCHITECTURE_GUIDE.md` with v3.0.0 architecture, and verify all quality gates exit `0`.

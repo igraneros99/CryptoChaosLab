@@ -1,6 +1,8 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
   name: crypto-ledger-worker
   labels:
     {{- include "crypto-ledger.labels" . | nindent 4 }}
@@ -29,7 +31,10 @@ spec:
           command: ["python", "-m", "app.worker"]
           env:
             - name: DATABASE_URL
-              value: {{ .Values.app.databaseUrl | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "crypto-ledger.fullname" . }}-app
+                  key: database-url
             - name: REDIS_SENTINEL_HOSTS
               value: {{ .Values.app.redisSentinelHosts | quote }}
             - name: REDIS_SENTINEL_NAME

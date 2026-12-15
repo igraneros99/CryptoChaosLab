@@ -1,35 +1,31 @@
-# CryptoChaosLab v2.0 — Cloud-Native, GitOps & BDD Specification
+# CryptoChaosLab v3.0.0 — Pure GitOps, Zero-Hardcoded Secrets, Cluster UI & Supply Chain CI/CD
 
-## 1. Kubernetes Topology (`kind-cryptochaoslab` via OpenTofu + Helm)
-- **Cluster (`infra/k8s/`):** Multi-node `kind` cluster (`1 control-plane + 2 workers`) provisioned with OpenTofu (`tehcyx/kind` + `hashicorp/helm` + `hashicorp/kubernetes`), mapping NodePorts/Ingress to localhost (`8080` API/UI Ingress, `3000` Grafana, `5252` Allure UI, `8090` ArgoCD, `10000` Azurite Blob).
-- **Application Helm Chart (`charts/crypto-ledger/`):**
-  - `api` Deployment (2+ replicas, HPA, PDB, non-root, `/health/live`, `/health/ready`, `/metrics`).
-  - `worker` Deployment (1..6 replicas managed by KEDA `ScaledObject` watching Redis Sentinel queue length).
-  - Stateful dependencies: PostgreSQL 16 + PgBouncer, Redis Master/Replica + 3 Sentinels, Azurite (`mcr.microsoft.com/azure-storage/azurite` for Blob Storage audit snapshots).
-  - Observability & Reporting: Prometheus, Grafana (`cryptochaoslab-overview` dashboard), Allure API + UI.
+## 1. Pure GitOps & Sync Waves (`gitops/`, `charts/crypto-ledger/`)
+- **App-of-Apps (`gitops/`):** Declarative ArgoCD `Application` on `kind-cryptochaoslab` (ArgoCD on port `8090` / `NodePort 30890`) tracking all apps. Automated sync: `prune: true`, `selfHeal: true`, `ServerSideApply=true`.
+- **Sync waves** via `argocd.argoproj.io/sync-wave` on all chart resources:
+  - Wave -2: Secrets/ConfigMaps (`sealed-secrets.yaml`, `configmap.yaml`)
+  - Wave -1: Postgres, Redis Sentinel, Azurite
+  - Wave 0: PgBouncer
+  - Wave 1: API & Worker deployments
+  - Wave 2: KEDA `ScaledObject`, Prometheus, Grafana, Allure
+- Replace imperative `make k8s-deploy` with GitOps sync + drift self-healing verification.
 
-## 2. Preserved Financial & Security Invariants (`app/`)
+## 2. Bitnami Sealed Secrets — Zero Hardcoded Secrets (`charts/crypto-ledger/templates/sealed-secrets.yaml`)
+- Deploy `sealed-secrets` controller via ArgoCD into `kube-system`.
+- Encrypt with `kubeseal`: Postgres credentials, Redis credentials, JWT HMAC key (>= 32 bytes), Azurite connection string.
+- Remove plaintext `secret.yaml` / hardcoded credentials from `values.yaml`.
+- Verify native K8s `Secret` decryption (sealed -> Secret).
+
+## 3. Headlamp Live Cluster Dashboard (`gitops/headlamp-app.yaml`, `Makefile`, `app/ui.py`)
+- Deploy Headlamp via ArgoCD into `kind-cryptochaoslab`.
+- Read/admin `ServiceAccount` + token helper in `Makefile` (`make headlamp-token`), port-forward on `localhost:4466`.
+- Direct Headlamp + ArgoCD (`:8090`) links in Mission Control UI (`app/ui.py`).
+
+## 4. Supply Chain Security & Ephemeral Kind CI (`.github/workflows/ci.yml`)
+- **GHCR multi-stage images** (`api`, `worker`): build & push to `ghcr.io`, SPDX/CycloneDX SBOMs via `syft`, keyless/OIDC signing via `cosign`, Trivy `HIGH,CRITICAL` gates.
+- **Ephemeral Kind + ArgoCD CI gate:** CI job spins up ephemeral `kind`, bootstraps ArgoCD + Sealed Secrets, syncs `charts/crypto-ledger`, runs `pytest` + invariant assertions (`SUM(amount) == 0`) on PRs.
+
+## 5. Invariants Preserved
 - Double-entry bookkeeping (`SUM(ledger_entries.amount) == 0` per transaction and globally), `DECIMAL(36,18)`.
-- UUID-ordered `SELECT ... FOR UPDATE` row locks, owner-scoped `Idempotency-Key`, JWT + BOLA ownership enforcement.
-- **New in v2.0 (`app/storage.py` + `app/worker.py`):** Every settled audit batch uploads a JSON reconciliation snapshot (`sha256` checksum + ledger drift = `0`) to Azurite container `audit-snapshots` via `azure-storage-blob`.
-
-## 3. Chaos Mesh & KEDA Autoscaling (`chaos/k8s/`)
-- **Chaos Mesh (`chaos-mesh` namespace):**
-  - `NetworkChaos` (`db-latency-20ms`): injects 20ms latency (+5ms jitter) on traffic from `api` pods to `pgbouncer`.
-  - `PodChaos` (`api-pod-kill`): kills one `api` pod during active `k6` load; Service + Ingress route traffic to surviving pod with `< 0.5%` 5xx.
-  - `PodChaos` (`redis-master-kill`): kills `redis-master` pod; Sentinels elect new master and `worker` reconnects automatically.
-- **KEDA (`keda` namespace):**
-  - `ScaledObject` targeting `worker` Deployment when Redis list `settlement_queue` exceeds 20 pending jobs (scale up to 6 replicas, cooldown 30s).
-
-## 4. GitOps & CI/CD (`.github/workflows/`, `gitops/`)
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs on PRs to `main` and `feat/v2-k8s-gitops-bdd`: Ruff lint, `helm lint charts/crypto-ledger`, unit + BDD offline checks, and Trivy filesystem/config scan.
-- **ArgoCD (`gitops/argocd-app.yaml`):** Declarative ArgoCD `Application` tracking `charts/crypto-ledger` in namespace `cryptochaoslab` with automated sync & self-heal.
-
-## 5. Full BDD & Page Object Model Test Suite (`tests/bdd/`)
-- Framework: `pytest-bdd` + `allure-pytest` + Playwright with strict Page Object Model (`tests/bdd/pages/`).
-- Feature coverage (`tests/bdd/features/`):
-  1. `ledger_accounting.feature`: deposits, withdrawals, atomic swaps, zero-sum drift invariant, owner-scoped idempotency.
-  2. `concurrency_races.feature`: 50-thread concurrent double-spend prevention and bidirectional circular swaps.
-  3. `secops_bola.feature`: forged JWTs (`alg: none`, bad sig, expired), BOLA/IDOR cross-owner isolation, `FEE_POOL` exhaustion (`422` never `500`).
-  4. `wallet_ui.feature`: Playwright POM flows for Wallet workspace, deposit/withdraw/swap UI, and Mission Control dashboard.
-  5. `chaos_resilience.feature`: SLO assertions post-Chaos Mesh experiments, KEDA scale-out verification, and Azurite audit blob verification.
+- UUID-ordered `SELECT ... FOR UPDATE` row locks, owner-scoped idempotency, JWT + BOLA enforcement.
+- Azurite audit snapshots (`sha256` checksum + ledger drift = 0).

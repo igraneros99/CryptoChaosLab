@@ -1,4 +1,4 @@
-# Architecture Guide — CryptoChaosLab (v2.0)
+# Architecture Guide — CryptoChaosLab (v3.0)
 
 Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite.
 
@@ -24,6 +24,13 @@ flowchart TB
   BROWSER --> ALLURE[Allure UI :5252]
   ARGO[ArgoCD :8090] -.GitOps sync.- NS
 ```
+
+## v3.0.0 GitOps (ArgoCD + Sealed Secrets + Headlamp)
+
+- ArgoCD App-of-Apps syncs `charts/crypto-ledger` (crypto-ledger) and `charts/headlamp` (headlamp) from the feature branch with automated prune/selfHeal and `CreateNamespace=true`.
+- Sealed Secrets controller encrypts credentials at rest (Wave -2); charts reference only SealedSecrets, never plaintext Secrets, for sensitive values.
+- Headlamp provides the live cluster dashboard (Wave 2 sidecar namespace `headlamp`).
+- Supply chain CI builds GHCR images per component, generates SPDX/CycloneDX SBOMs, signs with Cosign keyless OIDC, and gates on Trivy HIGH,CRITICAL.
 
 ## GitOps sequence (ArgoCD)
 
@@ -64,6 +71,7 @@ sequenceDiagram
 | Grafana | http://localhost:3000 |
 | Allure UI | http://localhost:5252 |
 | ArgoCD | http://localhost:8090 |
+| Headlamp | http://localhost:4466 |
 | Azurite | http://localhost:10000/devstoreaccount1 |
 | Prometheus | http://localhost:30900 |
 

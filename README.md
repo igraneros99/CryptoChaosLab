@@ -1,8 +1,8 @@
-# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v2.0)
+# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v3.0)
 
 Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster: Helm chart `charts/crypto-ledger`, KEDA `ScaledObject` autoscaling of the audit worker on `settlement_queue`, Chaos Mesh `NetworkChaos`/`PodChaos`, ArgoCD GitOps sync, `pytest-bdd` + Page Object Model + Allure, and Azurite Blob Storage snapshot archival — all orchestrated through OpenTofu and a single `make k8s-ci-pipeline` gate.
 
-> v2.0.0 — Cloud-Native + GitOps + BDD. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
+> v3.0.0 — Pure GitOps + Sealed Secrets + Headlamp + Supply Chain CI/CD. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
 
 ## Quickstart
 
@@ -10,10 +10,10 @@ Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster
 make k8s-up            # OpenTofu: kind multi-node cluster (kind-cryptochaoslab) + namespace
 make k8s-deploy        # Helm chart into cryptochaoslab namespace
 make k8s-health        # wait for all pods ready
-make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (the v2.0 gate)
+make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (the v3.0 gate)
 ```
 
-## v2.0 Make targets
+## Make targets
 
 | Target | What it proves |
 |---|---|
@@ -35,7 +35,15 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 | Grafana | http://localhost:3000 |
 | Allure UI | http://localhost:5252 |
 | ArgoCD | http://localhost:8090 |
+| Headlamp | http://localhost:4466 |
 | Azurite (audit-snapshots) | http://localhost:10000/devstoreaccount1 |
+
+## v3.0.0 — GitOps / Sealed Secrets / Headlamp / Supply Chain
+
+- **ArgoCD App-of-Apps** (`gitops/argocd-app.yaml`, `gitops/headlamp-app.yaml`): automated sync (`prune`, `selfHeal`, `ServerSideApply`), sync-wave annotations (-2 secrets → 0 config → 1 app → 2 KEDA/Prometheus/Grafana).
+- **Bitnami Sealed Secrets** (`charts/crypto-ledger/templates/sealed-secrets.yaml`): postgres/redis/JWT/Azurite credentials encrypted via kubeseal; no plaintext credentials in values.yaml/secret.yaml.
+- **Headlamp** (`charts/headlamp`): live cluster dashboard at http://localhost:4466 (`make headlamp-token`).
+- **Supply chain CI** (`.github/workflows/ci.yml`): multi-stage GHCR image builds, Syft SBOM (SPDX/CycloneDX), Cosign keyless OIDC signing, Trivy HIGH,CRITICAL gates, and an ephemeral kind+ArgoCD+SealedSecrets integration job.
 
 ## Architecture (Mermaid)
 

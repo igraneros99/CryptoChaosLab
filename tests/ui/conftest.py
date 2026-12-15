@@ -12,14 +12,16 @@ def ensure_fee_pool_balances():
     db = ui._session()
     try:
         for a in Asset:
-            existing = db.execute(
+            rows = db.execute(
                 select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == a)
-            ).scalars().first()
-            if not existing:
+            ).scalars().all()
+            if not rows:
                 db.add(Account(owner_id="system", asset=a, account_type=AccountType.FEE_POOL,
-                               balance=Decimal(10000), version=0))
-            elif existing.balance < Decimal(10000):
-                existing.balance = Decimal(10000)
+                               balance=Decimal("100000"), version=0))
+            else:
+                for r in rows:
+                    if r.balance < Decimal(100000):
+                        r.balance = Decimal(100000)
         db.commit()
     finally:
         db.close()

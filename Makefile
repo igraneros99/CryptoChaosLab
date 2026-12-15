@@ -72,6 +72,19 @@ k8s-up:
 	cd infra/k8s && tofu init && tofu apply -auto-approve
 	kubectl --context kind-cryptochaoslab create namespace cryptochaoslab --dry-run=client -o yaml | kubectl --context kind-cryptochaoslab apply -f -
 
+
+headlamp-token:
+	kubectl --context kind-cryptochaoslab -n headlamp get serviceaccount headlamp
+	@echo "Headlamp SA token (use for localhost:4466 dashboard login):"
+	@kubectl --context kind-cryptochaoslab -n headlamp create token headlamp --duration=1h
+
+headlamp:
+	@pkill -f "[p]ort-forward.*headlamp" 2>/dev/null || true
+	@setsid kubectl --context kind-cryptochaoslab -n headlamp port-forward svc/headlamp 4466:80 </dev/null >/tmp/pf-headlamp.log 2>&1 &
+	@sleep 2
+	@echo "Headlamp: http://localhost:4466"
+
+.PHONY: headlamp-token headlamp
 .PHONY: k8s-up
 
 k8s-down:
@@ -82,8 +95,8 @@ k8s-down:
 
 k8s-build-load:
 	@TAG=$$(grep -E '^  tag:' charts/crypto-ledger/values.yaml | awk '{print $$2}') && \
-	  docker build -t cryptochaoslab/api:$$TAG -f app/Dockerfile . && \
-	  docker build -t cryptochaoslab/worker:$$TAG -f app/Dockerfile . && \
+	  docker build -t cryptochaoslab/api:$$TAG -f app/Dockerfile --target api . && \
+	  docker build -t cryptochaoslab/worker:$$TAG -f app/Dockerfile --target worker . && \
 	  for img in cryptochaoslab/api:$$TAG cryptochaoslab/worker:$$TAG; do \
 	    for node in $$(kind get nodes --name cryptochaoslab); do \
 	      docker save $$img | docker exec -i $$node ctr --namespace=k8s.io images import --digests --snapshotter=overlayfs - ; \
@@ -178,3 +191,7 @@ k8s-ci-pipeline:
 	$(MAKE) k8s-secops-zap
 	$(MAKE) k8s-sync-artifacts
 	.venv/bin/python scripts/build_html_report.py
+
+.PHONY: open-ui
+open-ui:
+	bash scripts/open_lab_urls.sh

@@ -1,0 +1,1284 @@
+nohup: ignoring input
+=== [Iteration 1/6] Starting: - [ ] **V3-T1 (Pure ArgoCD GitOps & Sync Waves):** Configure `gitops/` App-of-Apps on `kind-cryptochaoslab` (ArgoCD on port `8090` / `NodePort 30890`) with `automated` (`prune: true`, `selfHeal: true`, `ServerSideApply=true`) and `argocd.argoproj.io/sync-wave` annotations across `charts/crypto-ledger/templates/` (Wave -2: Secrets/ConfigMaps; Wave -1: Postgres, Redis Sentinel, Azurite; Wave 0: PgBouncer; Wave 1: API & Worker; Wave 2: KEDA, Prometheus, Grafana, Allure). Gate: `helm lint charts/crypto-ledger && kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}' | grep -q "Synced Healthy"`. ===
+[0m
+> builder · inkling-2-mini-abliterated
+[0m$ [0mcat .ai/STATE.md .ai/SPEC.md .ai/TASKS.md
+# Current State — CryptoChaosLab v3.0.0
+
+- **Current Phase:** v3.0.0 architectural setup (Pure GitOps, Sealed Secrets, Headlamp, Supply Chain CI/CD)
+- **Active Branch:** `feat/v3-gitops-supply-chain` (branched from `main` after `v2.0.0` tag)
+- **Archived:** v2.0.0 `SPEC.md`, `TASKS.md`, `STATE.md` -> `.ai/archive/SPEC_v2.md`, `TASKS_v2.md`, `STATE_v2.md`
+- **Immediate Next Task:** `V3-T1 (Pure ArgoCD GitOps & Sync Waves)` in `.ai/TASKS.md`.
+
+## 2026-12-08 — v3.0.0 Kickoff
+- Archived v2.0 context; created `.opencode/agents/docs-hygiene.md` (mode: subagent).
+- Authored `.ai/SPEC.md` (v3.0.0) and `.ai/TASKS.md` (Track 3A: V3-T1..T3, Track 3B: V3-T4..T5, V3-T6 docs gate).
+- Did NOT modify `app/`, `infra/`, `charts/`, `tests/`, or `chaos/` yet.
+- Next: V3-T1 — ArgoCD App-of-Apps + sync-wave annotations; then V3-T2..V3-T6.
+# CryptoChaosLab v3.0.0 — Pure GitOps, Zero-Hardcoded Secrets, Cluster UI & Supply Chain CI/CD
+
+## 1. Pure GitOps & Sync Waves (`gitops/`, `charts/crypto-ledger/`)
+- **App-of-Apps (`gitops/`):** Declarative ArgoCD `Application` on `kind-cryptochaoslab` (ArgoCD on port `8090` / `NodePort 30890`) tracking all apps. Automated sync: `prune: true`, `selfHeal: true`, `ServerSideApply=true`.
+- **Sync waves** via `argocd.argoproj.io/sync-wave` on all chart resources:
+  - Wave -2: Secrets/ConfigMaps (`sealed-secrets.yaml`, `configmap.yaml`)
+  - Wave -1: Postgres, Redis Sentinel, Azurite
+  - Wave 0: PgBouncer
+  - Wave 1: API & Worker deployments
+  - Wave 2: KEDA `ScaledObject`, Prometheus, Grafana, Allure
+- Replace imperative `make k8s-deploy` with GitOps sync + drift self-healing verification.
+
+## 2. Bitnami Sealed Secrets — Zero Hardcoded Secrets (`charts/crypto-ledger/templates/sealed-secrets.yaml`)
+- Deploy `sealed-secrets` controller via ArgoCD into `kube-system`.
+- Encrypt with `kubeseal`: Postgres credentials, Redis credentials, JWT HMAC key (>= 32 bytes), Azurite connection string.
+- Remove plaintext `secret.yaml` / hardcoded credentials from `values.yaml`.
+- Verify native K8s `Secret` decryption (sealed -> Secret).
+
+## 3. Headlamp Live Cluster Dashboard (`gitops/headlamp-app.yaml`, `Makefile`, `app/ui.py`)
+- Deploy Headlamp via ArgoCD into `kind-cryptochaoslab`.
+- Read/admin `ServiceAccount` + token helper in `Makefile` (`make headlamp-token`), port-forward on `localhost:4466`.
+- Direct Headlamp + ArgoCD (`:8090`) links in Mission Control UI (`app/ui.py`).
+
+## 4. Supply Chain Security & Ephemeral Kind CI (`.github/workflows/ci.yml`)
+- **GHCR multi-stage images** (`api`, `worker`): build & push to `ghcr.io`, SPDX/CycloneDX SBOMs via `syft`, keyless/OIDC signing via `cosign`, Trivy `HIGH,CRITICAL` gates.
+- **Ephemeral Kind + ArgoCD CI gate:** CI job spins up ephemeral `kind`, bootstraps ArgoCD + Sealed Secrets, syncs `charts/crypto-ledger`, runs `pytest` + invariant assertions (`SUM(amount) == 0`) on PRs.
+
+## 5. Invariants Preserved
+- Double-entry bookkeeping (`SUM(ledger_entries.amount) == 0` per transaction and globally), `DECIMAL(36,18)`.
+- UUID-ordered `SELECT ... FOR UPDATE` row locks, owner-scoped idempotency, JWT + BOLA enforcement.
+- Azurite audit snapshots (`sha256` checksum + ledger drift = 0).
+# CryptoChaosLab v3.0.0 — Execution Backlog
+
+- [ ] **V3-T1 (Pure ArgoCD GitOps & Sync Waves):** Configure `gitops/` App-of-Apps on `kind-cryptochaoslab` (ArgoCD on port `8090` / `NodePort 30890`) with `automated` (`prune: true`, `selfHeal: true`, `ServerSideApply=true`) and `argocd.argoproj.io/sync-wave` annotations across `charts/crypto-ledger/templates/` (Wave -2: Secrets/ConfigMaps; Wave -1: Postgres, Redis Sentinel, Azurite; Wave 0: PgBouncer; Wave 1: API & Worker; Wave 2: KEDA, Prometheus, Grafana, Allure). Gate: `helm lint charts/crypto-ledger && kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}' | grep -q "Synced Healthy"`.
+- [ ] **V3-T2 (Bitnami Sealed Secrets — Zero Hardcoded Secrets):** Install `sealed-secrets` controller into `kube-system` on `kind-cryptochaoslab`, encrypt Postgres, Redis, JWT (>=32-byte key), and Azurite secrets with `kubeseal` into `charts/crypto-ledger/templates/sealed-secrets.yaml` (never commit private sealing keys), remove plaintext credentials from `values.yaml`/`secret.yaml`, and sync via ArgoCD. Gate: `kubectl --context kind-cryptochaoslab -n cryptochaoslab get sealedsecret,secret && make test-all`.
+- [ ] **V3-T3 (Headlamp Live Cluster Dashboard):** Deploy Headlamp into `kind-cryptochaoslab` (`namespace: headlamp` or `kube-system`) via `gitops/headlamp-app.yaml`, add `make headlamp-token` and port-forward (`localhost:4466`) in `Makefile`, and expose Headlamp + ArgoCD (`:8090`) links in Mission Control (`app/ui.py`). Gate: `curl -sf http://localhost:4466/ > /dev/null && curl -sf http://127.0.0.1:8088/ui/mission-control | grep -q "4466"`.
+- [ ] **V3-T4 (Supply Chain CI Workflow — GHCR, Syft SBOM & Cosign):** Update `.github/workflows/ci.yml` with multi-stage `api`/`worker` image build & push to `ghcr.io`, `anchore/sbom-action` (Syft SPDX/CycloneDX), `sigstore/cosign-installer` keyless OIDC signing, and Trivy `HIGH,CRITICAL` gates. Gate: validate `.github/workflows/ci.yml` syntax with `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"` and run local `docker build` + `trivy` scan on `app/Dockerfile`.
+- [ ] **V3-T5 (Ephemeral Kind + ArgoCD CI Workflow):** Add an ephemeral `kind` + ArgoCD + Sealed Secrets integration job in `.github/workflows/ci.yml` running `pytest` and double-entry invariant assertions (`SUM(amount) == 0`) on PRs. Gate: validate `.github/workflows/ci.yml` YAML structure and run local `make test-all` against the ArgoCD-managed cluster.
+- [ ] **V3-T6 (Docs Hygiene & Deprecated Audit):** Scan `infra/`, `charts/`, `.github/`, and `app/` for deprecated APIs/flags, update `README.md` and `ARCHITECTURE_GUIDE.md` with v3.0.0 GitOps/SealedSecrets/Headlamp architecture, and verify all quality gates pass (`helm lint`, `make test-all`).
+> builder · inkling-2-mini-abliterated
+[0m$ [0mls -R gitops charts/crypto-ledger 2>&1 | head -60; echo ---; ls charts/crypto-ledger/templates/
+charts/crypto-ledger:
+Chart.yaml
+templates
+values.yaml
+
+charts/crypto-ledger/templates:
+allure.yaml
+api.yaml
+azurite.yaml
+configmap.yaml
+grafana.yaml
+_helpers.tpl
+keda-scaledobject.yaml
+pgbouncer.yaml
+postgres.yaml
+prometheus.yaml
+rbac.yaml
+redis-sentinels.yaml
+redis.yaml
+secret.yaml
+worker.yaml
+
+gitops:
+argocd-app.yaml
+---
+allure.yaml
+api.yaml
+azurite.yaml
+configmap.yaml
+grafana.yaml
+_helpers.tpl
+keda-scaledobject.yaml
+pgbouncer.yaml
+postgres.yaml
+prometheus.yaml
+rbac.yaml
+redis-sentinels.yaml
+redis.yaml
+secret.yaml
+worker.yaml
+> builder · inkling-2-mini-abliterated
+[0m$ [0mcat gitops/argocd-app.yaml; echo ===; head -40 charts/crypto-ledger/templates/configmap.yaml charts/crypto-ledger/templates/secret.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crypto-ledger
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/igraneros99/CryptoChaosLab.git
+    targetRevision: feat/v2-k8s-gitops-bdd
+    path: charts/crypto-ledger
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cryptochaoslab
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+===
+==> charts/crypto-ledger/templates/configmap.yaml <==
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-sentinel
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+data:
+  sentinel.conf: |
+    port 26379
+    dir /data
+    sentinel resolve-hostnames yes
+    sentinel announce-hostnames yes
+    sentinel monitor mymaster crypto-ledger-redis-master-0.crypto-ledger-redis-master.cryptochaoslab.svc.cluster.local 6379 2
+    sentinel failover-timeout mymaster 10000
+    sentinel parallel-syncs mymaster 1
+
+==> charts/crypto-ledger/templates/secret.yaml <==
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-app
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+type: Opaque
+data:
+  jwt-secret: {{ .Values.app.jwtSecret | b64enc | quote }}
+  postgres-password: {{ .Values.postgres.password | b64enc | quote }}
+  azure-storage-account-key: {{ .Values.app.azureStorageAccountKey | b64enc | quote }}
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd get apps 2>&1; echo ---; kubectl --context kind-cryptochaoslab get ns 2>&1 | head
+NAME            SYNC STATUS   HEALTH STATUS
+crypto-ledger   OutOfSync     Degraded
+---
+NAME                 STATUS   AGE
+argocd               Active   24h
+chaos-mesh           Active   24h
+cryptochaoslab       Active   23h
+default              Active   24h
+keda                 Active   24h
+kube-node-lease      Active   24h
+kube-public          Active   24h
+kube-system          Active   24h
+local-path-storage   Active   24h
+> builder · inkling-2-mini-abliterated
+[0m$ [0mgit branch --show-current; grep -L sync-wave charts/crypto-ledger/templates/*.yaml
+feat/v3-gitops-supply-chain
+charts/crypto-ledger/templates/allure.yaml
+charts/crypto-ledger/templates/api.yaml
+charts/crypto-ledger/templates/azurite.yaml
+charts/crypto-ledger/templates/configmap.yaml
+charts/crypto-ledger/templates/grafana.yaml
+charts/crypto-ledger/templates/keda-scaledobject.yaml
+charts/crypto-ledger/templates/pgbouncer.yaml
+charts/crypto-ledger/templates/postgres.yaml
+charts/crypto-ledger/templates/prometheus.yaml
+charts/crypto-ledger/templates/rbac.yaml
+charts/crypto-ledger/templates/redis-sentinels.yaml
+charts/crypto-ledger/templates/redis.yaml
+charts/crypto-ledger/templates/secret.yaml
+charts/crypto-ledger/templates/worker.yaml
+> builder · inkling-2-mini-abliterated
+[0m$ [0mgrep -n -A4 "^metadata:" charts/crypto-ledger/templates/*.yaml
+charts/crypto-ledger/templates/allure.yaml:3:metadata:
+charts/crypto-ledger/templates/allure.yaml-4-  name: crypto-ledger-allure
+charts/crypto-ledger/templates/allure.yaml-5-  labels:
+charts/crypto-ledger/templates/allure.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/allure.yaml-7-spec:
+--
+charts/crypto-ledger/templates/allure.yaml:24:metadata:
+charts/crypto-ledger/templates/allure.yaml-25-  name: crypto-ledger-allure
+charts/crypto-ledger/templates/allure.yaml-26-  labels:
+charts/crypto-ledger/templates/allure.yaml-27-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/allure.yaml-28-    app.kubernetes.io/component: allure
+--
+charts/crypto-ledger/templates/api.yaml:3:metadata:
+charts/crypto-ledger/templates/api.yaml-4-  name: crypto-ledger-api
+charts/crypto-ledger/templates/api.yaml-5-  labels:
+charts/crypto-ledger/templates/api.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/api.yaml-7-spec:
+--
+charts/crypto-ledger/templates/api.yaml:20:metadata:
+charts/crypto-ledger/templates/api.yaml-21-  name: crypto-ledger-api
+charts/crypto-ledger/templates/api.yaml-22-  labels:
+charts/crypto-ledger/templates/api.yaml-23-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/api.yaml-24-    app.kubernetes.io/component: api
+--
+charts/crypto-ledger/templates/api.yaml:94:metadata:
+charts/crypto-ledger/templates/api.yaml-95-  name: crypto-ledger-api
+charts/crypto-ledger/templates/api.yaml-96-  labels:
+charts/crypto-ledger/templates/api.yaml-97-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/api.yaml-98-spec:
+--
+charts/crypto-ledger/templates/azurite.yaml:3:metadata:
+charts/crypto-ledger/templates/azurite.yaml-4-  name: crypto-ledger-azurite
+charts/crypto-ledger/templates/azurite.yaml-5-  labels:
+charts/crypto-ledger/templates/azurite.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/azurite.yaml-7-spec:
+--
+charts/crypto-ledger/templates/azurite.yaml:20:metadata:
+charts/crypto-ledger/templates/azurite.yaml-21-  name: crypto-ledger-azurite
+charts/crypto-ledger/templates/azurite.yaml-22-  labels:
+charts/crypto-ledger/templates/azurite.yaml-23-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/azurite.yaml-24-    app.kubernetes.io/component: azurite
+--
+charts/crypto-ledger/templates/configmap.yaml:3:metadata:
+charts/crypto-ledger/templates/configmap.yaml-4-  name: {{ include "crypto-ledger.fullname" . }}-sentinel
+charts/crypto-ledger/templates/configmap.yaml-5-  labels:
+charts/crypto-ledger/templates/configmap.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/configmap.yaml-7-data:
+--
+charts/crypto-ledger/templates/grafana.yaml:3:metadata:
+charts/crypto-ledger/templates/grafana.yaml-4-  name: crypto-ledger-grafana-provisioning
+charts/crypto-ledger/templates/grafana.yaml-5-  labels:
+charts/crypto-ledger/templates/grafana.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/grafana.yaml-7-data:
+--
+charts/crypto-ledger/templates/grafana.yaml:99:metadata:
+charts/crypto-ledger/templates/grafana.yaml-100-  name: crypto-ledger-grafana
+charts/crypto-ledger/templates/grafana.yaml-101-  labels:
+charts/crypto-ledger/templates/grafana.yaml-102-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/grafana.yaml-103-spec:
+--
+charts/crypto-ledger/templates/grafana.yaml:116:metadata:
+charts/crypto-ledger/templates/grafana.yaml-117-  name: crypto-ledger-grafana
+charts/crypto-ledger/templates/grafana.yaml-118-  labels:
+charts/crypto-ledger/templates/grafana.yaml-119-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/grafana.yaml-120-    app.kubernetes.io/component: grafana
+--
+charts/crypto-ledger/templates/keda-scaledobject.yaml:4:metadata:
+charts/crypto-ledger/templates/keda-scaledobject.yaml-5-  name: crypto-ledger-worker
+charts/crypto-ledger/templates/keda-scaledobject.yaml-6-  namespace: {{ .Release.Namespace }}
+charts/crypto-ledger/templates/keda-scaledobject.yaml-7-  labels:
+charts/crypto-ledger/templates/keda-scaledobject.yaml-8-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+--
+charts/crypto-ledger/templates/pgbouncer.yaml:3:metadata:
+charts/crypto-ledger/templates/pgbouncer.yaml-4-  name: crypto-ledger-pgbouncer
+charts/crypto-ledger/templates/pgbouncer.yaml-5-  labels:
+charts/crypto-ledger/templates/pgbouncer.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/pgbouncer.yaml-7-spec:
+--
+charts/crypto-ledger/templates/pgbouncer.yaml:18:metadata:
+charts/crypto-ledger/templates/pgbouncer.yaml-19-  name: crypto-ledger-pgbouncer
+charts/crypto-ledger/templates/pgbouncer.yaml-20-  labels:
+charts/crypto-ledger/templates/pgbouncer.yaml-21-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/pgbouncer.yaml-22-    app.kubernetes.io/component: pgbouncer
+--
+charts/crypto-ledger/templates/postgres.yaml:3:metadata:
+charts/crypto-ledger/templates/postgres.yaml-4-  name: crypto-ledger-postgres
+charts/crypto-ledger/templates/postgres.yaml-5-  labels:
+charts/crypto-ledger/templates/postgres.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/postgres.yaml-7-spec:
+--
+charts/crypto-ledger/templates/postgres.yaml:19:metadata:
+charts/crypto-ledger/templates/postgres.yaml-20-  name: crypto-ledger-postgres
+charts/crypto-ledger/templates/postgres.yaml-21-  labels:
+charts/crypto-ledger/templates/postgres.yaml-22-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/postgres.yaml-23-    app.kubernetes.io/component: postgres
+--
+charts/crypto-ledger/templates/prometheus.yaml:3:metadata:
+charts/crypto-ledger/templates/prometheus.yaml-4-  name: crypto-ledger-prometheus
+charts/crypto-ledger/templates/prometheus.yaml-5-  labels:
+charts/crypto-ledger/templates/prometheus.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/prometheus.yaml-7-spec:
+--
+charts/crypto-ledger/templates/prometheus.yaml:20:metadata:
+charts/crypto-ledger/templates/prometheus.yaml-21-  name: crypto-ledger-prometheus
+charts/crypto-ledger/templates/prometheus.yaml-22-  labels:
+charts/crypto-ledger/templates/prometheus.yaml-23-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/prometheus.yaml-24-    app.kubernetes.io/component: prometheus
+--
+charts/crypto-ledger/templates/prometheus.yaml:60:metadata:
+charts/crypto-ledger/templates/prometheus.yaml-61-  name: {{ include "crypto-ledger.fullname" . }}-prometheus
+charts/crypto-ledger/templates/prometheus.yaml-62-  labels:
+charts/crypto-ledger/templates/prometheus.yaml-63-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/prometheus.yaml-64-data:
+--
+charts/crypto-ledger/templates/rbac.yaml:3:metadata:
+charts/crypto-ledger/templates/rbac.yaml-4-  name: {{ include "crypto-ledger.fullname" . }}-api
+charts/crypto-ledger/templates/rbac.yaml-5-  labels:
+charts/crypto-ledger/templates/rbac.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/rbac.yaml-7----
+--
+charts/crypto-ledger/templates/rbac.yaml:10:metadata:
+charts/crypto-ledger/templates/rbac.yaml-11-  name: {{ include "crypto-ledger.fullname" . }}-api-read
+charts/crypto-ledger/templates/rbac.yaml-12-  labels:
+charts/crypto-ledger/templates/rbac.yaml-13-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/rbac.yaml-14-rules:
+--
+charts/crypto-ledger/templates/rbac.yaml:30:metadata:
+charts/crypto-ledger/templates/rbac.yaml-31-  name: {{ include "crypto-ledger.fullname" . }}-api-read
+charts/crypto-ledger/templates/rbac.yaml-32-  labels:
+charts/crypto-ledger/templates/rbac.yaml-33-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/rbac.yaml-34-roleRef:
+--
+charts/crypto-ledger/templates/rbac.yaml:45:metadata:
+charts/crypto-ledger/templates/rbac.yaml-46-  name: {{ include "crypto-ledger.fullname" . }}-api-cluster-read
+charts/crypto-ledger/templates/rbac.yaml-47-  labels:
+charts/crypto-ledger/templates/rbac.yaml-48-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/rbac.yaml-49-rules:
+--
+charts/crypto-ledger/templates/rbac.yaml:56:metadata:
+charts/crypto-ledger/templates/rbac.yaml-57-  name: {{ include "crypto-ledger.fullname" . }}-api-cluster-read
+charts/crypto-ledger/templates/rbac.yaml-58-  labels:
+charts/crypto-ledger/templates/rbac.yaml-59-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/rbac.yaml-60-roleRef:
+--
+charts/crypto-ledger/templates/redis-sentinels.yaml:5:metadata:
+charts/crypto-ledger/templates/redis-sentinels.yaml-6-  name: crypto-ledger-redis-sentinel-{{ $name }}
+charts/crypto-ledger/templates/redis-sentinels.yaml-7-  labels:
+charts/crypto-ledger/templates/redis-sentinels.yaml-8-    {{- include "crypto-ledger.labels" $ | nindent 4 }}
+charts/crypto-ledger/templates/redis-sentinels.yaml-9-spec:
+--
+charts/crypto-ledger/templates/redis-sentinels.yaml:21:metadata:
+charts/crypto-ledger/templates/redis-sentinels.yaml-22-  name: crypto-ledger-redis-sentinel-{{ $name }}
+charts/crypto-ledger/templates/redis-sentinels.yaml-23-  labels:
+charts/crypto-ledger/templates/redis-sentinels.yaml-24-    {{- include "crypto-ledger.labels" $ | nindent 4 }}
+charts/crypto-ledger/templates/redis-sentinels.yaml-25-    app.kubernetes.io/component: redis-sentinel
+--
+charts/crypto-ledger/templates/redis.yaml:3:metadata:
+charts/crypto-ledger/templates/redis.yaml-4-  name: crypto-ledger-redis-master
+charts/crypto-ledger/templates/redis.yaml-5-  labels:
+charts/crypto-ledger/templates/redis.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/redis.yaml-7-spec:
+--
+charts/crypto-ledger/templates/redis.yaml:18:metadata:
+charts/crypto-ledger/templates/redis.yaml-19-  name: crypto-ledger-redis-replica
+charts/crypto-ledger/templates/redis.yaml-20-  labels:
+charts/crypto-ledger/templates/redis.yaml-21-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/redis.yaml-22-spec:
+--
+charts/crypto-ledger/templates/redis.yaml:33:metadata:
+charts/crypto-ledger/templates/redis.yaml-34-  name: crypto-ledger-redis-master
+charts/crypto-ledger/templates/redis.yaml-35-  labels:
+charts/crypto-ledger/templates/redis.yaml-36-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/redis.yaml-37-    app.kubernetes.io/component: redis-master
+--
+charts/crypto-ledger/templates/redis.yaml:68:metadata:
+charts/crypto-ledger/templates/redis.yaml-69-  name: crypto-ledger-redis-replica
+charts/crypto-ledger/templates/redis.yaml-70-  labels:
+charts/crypto-ledger/templates/redis.yaml-71-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/redis.yaml-72-    app.kubernetes.io/component: redis-replica
+--
+charts/crypto-ledger/templates/secret.yaml:3:metadata:
+charts/crypto-ledger/templates/secret.yaml-4-  name: {{ include "crypto-ledger.fullname" . }}-app
+charts/crypto-ledger/templates/secret.yaml-5-  labels:
+charts/crypto-ledger/templates/secret.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/secret.yaml-7-type: Opaque
+--
+charts/crypto-ledger/templates/worker.yaml:3:metadata:
+charts/crypto-ledger/templates/worker.yaml-4-  name: crypto-ledger-worker
+charts/crypto-ledger/templates/worker.yaml-5-  labels:
+charts/crypto-ledger/templates/worker.yaml-6-    {{- include "crypto-ledger.labels" . | nindent 4 }}
+charts/crypto-ledger/templates/worker.yaml-7-    app.kubernetes.io/component: worker
+> builder · inkling-2-mini-abliterated
+[0m$ [0mpython3 << 'EOF'
+import re, pathlib
+waves = {
+ 'configmap.yaml':'-2','secret.yaml':'-2',
+ 'postgres.yaml':'-1','redis-sentinels.yaml':'-1','redis.yaml':'-1','azurite.yaml':'-1','rbac.yaml':'-1',
+ 'pgbouncer.yaml':'0',
+ 'api.yaml':'1','worker.yaml':'1',
+ 'keda-scaledobject.yaml':'2','prometheus.yaml':'2','grafana.yaml':'2','allure.yaml':'2',
+}
+base = pathlib.Path('charts/crypto-ledger/templates')
+for f, wave in waves.items():
+    p = base/f
+    t = p.read_text()
+    t = re.sub(r'(metadata:\n)', r'\1  annotations:\n    argocd.argoproj.io/sync-wave: "%s"\n' % wave, t)
+    p.write_text(t)
+    print(f, t.count('sync-wave'))
+EOF
+configmap.yaml 1
+secret.yaml 1
+postgres.yaml 3
+redis-sentinels.yaml 3
+redis.yaml 6
+azurite.yaml 3
+rbac.yaml 5
+pgbouncer.yaml 3
+api.yaml 4
+worker.yaml 2
+keda-scaledobject.yaml 2
+prometheus.yaml 4
+grafana.yaml 4
+allure.yaml 3
+> builder · inkling-2-mini-abliterated
+[0m$ [0mcat > gitops/argocd-app.yaml << 'EOF'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crypto-ledger
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/igraneros99/CryptoChaosLab.git
+    targetRevision: feat/v3-gitops-supply-chain
+    path: charts/crypto-ledger
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cryptochaoslab
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+EOF
+helm lint charts/crypto-ledger
+==> Linting charts/crypto-ledger
+[INFO] Chart.yaml: icon is recommended
+[ERROR] templates/allure.yaml: unable to parse YAML: error converting YAML to JSON: yaml: line 21: did not find expected key
+
+Error: 1 chart(s) linted, 1 chart(s) failed
+> builder · inkling-2-mini-abliterated
+[0m$ [0msed -n 1,30p charts/crypto-ledger/templates/allure.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: crypto-ledger-allure
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  type: NodePort
+  ports:
+    - name: ui
+      port: 5252
+      targetPort: 5252
+      nodePort: 30525
+    - name: api
+      port: 5050
+      targetPort: 5050
+      nodePort: 30526
+  selector:
+    app.kubernetes.io/name: crypto-ledger
+    app.kubernetes.io/component: allure
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: crypto-ledger-allure
+  labels:
+> builder · inkling-2-mini-abliterated
+[0m$ [0msed -n 17,30p charts/crypto-ledger/templates/allure.yaml
+port: 5050
+      targetPort: 5050
+      nodePort: 30526
+  selector:
+    app.kubernetes.io/name: crypto-ledger
+    app.kubernetes.io/component: allure
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: crypto-ledger-allure
+  labels:
+> builder · inkling-2-mini-abliterated
+[0m$ [0mhelm template charts/crypto-ledger 2>&1 | head -50
+Error: YAML parse error on crypto-ledger/templates/allure.yaml: error converting YAML to JSON: yaml: line 21: did not find expected key
+
+Use --debug flag to render out invalid YAML
+> builder · inkling-2-mini-abliterated
+[0m$ [0mhelm template charts/crypto-ledger --debug 2>&1 | head -30
+install.go:224: 2026-12-08 17:59:45.141380459 -0300 -03 m=+0.025492190 [debug] Original chart version: ""
+install.go:241: 2026-12-08 17:59:45.141418979 -0300 -03 m=+0.025530690 [debug] CHART PATH: /home/ignacio/CryptoChaosLab/charts/crypto-ledger
+
+---
+# Source: crypto-ledger/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  name: release-name-crypto-ledger-app
+  labels:
+    helm.sh/chart: crypto-ledger-0.2.0
+    app.kubernetes.io/name: crypto-ledger
+    app.kubernetes.io/instance: release-name
+type: Opaque
+data:
+  jwt-secret: "ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZQ=="
+  postgres-password: "bGVkZ2Vy"
+  azure-storage-account-key: "RWJ5OHZkTTAyeE5PY3FGbHFVd0pQTGxtRUFucTBpUzJQOHlKMmwydkVhTTR1SjR5TXFLMHEzVzVkNmk3azhsOW0wbj0="
+
+---
+# Source: crypto-ledger/templates/keda-scaledobject.yaml
+
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: crypto-ledger-worker
+> builder · inkling-2-mini-abliterated
+[0m$ [0mhelm template charts/crypto-ledger --debug 2>&1 | grep -n -A25 "allure" | head -60
+267:# Source: crypto-ledger/templates/allure.yaml
+268-apiVersion: v1
+269-kind: Service
+270-metadata:
+271-  annotations:
+272-    argocd.argoproj.io/sync-wave: "2"
+273:  name: crypto-ledger-allure
+274-  labels:
+275-    helm.sh/chart: crypto-ledger-0.2.0
+276-    app.kubernetes.io/name: crypto-ledger
+277-    app.kubernetes.io/instance: release-name
+278-spec:
+279-  type: NodePort
+280-  ports:
+281-    - name: ui
+282-      port: 5252
+283-      targetPort: 5252
+284-      nodePort: 30525
+285-    - name: api
+286-      port: 5050
+287-      targetPort: 5050
+288-      nodePort: 30526
+289-  selector:
+290-    app.kubernetes.io/name: crypto-ledger
+291:    app.kubernetes.io/component: allure
+292----
+293-apiVersion: apps/v1
+294-kind: Deployment
+295-metadata:
+296-  annotations:
+297-    argocd.argoproj.io/sync-wave: "2"
+298:  name: crypto-ledger-allure
+299-  labels:
+300-    helm.sh/chart: crypto-ledger-0.2.0
+301-    app.kubernetes.io/name: crypto-ledger
+302-    app.kubernetes.io/instance: release-name
+303:    app.kubernetes.io/component: allure
+304-spec:
+305-  replicas: 1
+306-  selector:
+307-    matchLabels:
+308-      app.kubernetes.io/name: crypto-ledger
+309:      app.kubernetes.io/component: allure
+310-  template:
+311-    metadata:
+312-  annotations:
+313-    argocd.argoproj.io/sync-wave: "2"
+314-      labels:
+315-        app.kubernetes.io/name: crypto-ledger
+316:        app.kubernetes.io/component: allure
+317-    spec:
+318-      containers:
+319:        - name: allure
+320:          image: frankescobar/allure-docker-service:2.46.2
+321-          imagePullPolicy: IfNotPresent
+322-          env:
+323-            - name: CHECK_RESULTS_EVERY_SECONDS
+324-              value: "NONE"
+325-            - name: KEEP_HISTORY
+326-              value: "TRUE"
+> builder · inkling-2-mini-abliterated
+[0m$ [0mpython3 << 'EOF'
+import re, pathlib
+base = pathlib.Path('charts/crypto-ledger/templates')
+for p in base.glob('*.yaml'):
+    t = p.read_text()
+    # remove nested annotations (indent > 2 spaces)
+    lines = t.splitlines(keepends=True)
+    out = []
+    skip = 0
+    for i, ln in enumerate(lines):
+        stripped = ln.lstrip()
+        indent = len(ln) - len(stripped)
+        if stripped.startswith('annotations:') and indent > 2:
+            # remove this line and following annotation key line (indent > 4)
+            out.append(None)  # marker; handle by filtering
+            continue
+        out.append((ln, indent))
+    # simpler: do line-based filter
+    lines2 = t.splitlines()
+    res = []
+    i = 0
+    while i < len(lines2):
+        ln = lines2[i]
+        indent = len(ln) - len(ln.lstrip())
+        if ln.strip() == 'annotations:' and indent > 2:
+            # skip this and the next line (the sync-wave key)
+            i += 2
+            continue
+        res.append(ln)
+        i += 1
+    p.write_text('\n'.join(res) + '\n')
+    print(p.name)
+EOF
+helm lint charts/crypto-ledger 2>&1 | tail -5
+allure.yaml
+grafana.yaml
+redis.yaml
+azurite.yaml
+prometheus.yaml
+rbac.yaml
+pgbouncer.yaml
+redis-sentinels.yaml
+keda-scaledobject.yaml
+api.yaml
+worker.yaml
+postgres.yaml
+secret.yaml
+configmap.yaml
+==> Linting charts/crypto-ledger
+[INFO] Chart.yaml: icon is recommended
+[ERROR] templates/allure.yaml: unable to parse YAML: error converting YAML to JSON: yaml: line 21: did not find expected key
+
+Error: 1 chart(s) linted, 1 chart(s) failed
+> builder · inkling-2-mini-abliterated
+[0m$ [0msed -n 300,330p charts/crypto-ledger/templates/allure.yaml
+(no output)
+> builder · inkling-2-mini-abliterated
+[0m$ [0mcat charts/crypto-ledger/templates/allure.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: crypto-ledger-allure
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  type: NodePort
+  ports:
+    - name: ui
+      port: 5252
+      targetPort: 5252
+      nodePort: 30525
+    - name: api
+      port: 5050
+      targetPort: 5050
+      nodePort: 30526
+  selector:
+    app.kubernetes.io/name: crypto-ledger
+    app.kubernetes.io/component: allure
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: crypto-ledger-allure
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+    app.kubernetes.io/component: allure
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/component: allure
+  template:
+    metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+      labels:
+        app.kubernetes.io/name: crypto-ledger
+        app.kubernetes.io/component: allure
+    spec:
+      containers:
+        - name: allure
+          image: {{ .Values.allure.image }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CHECK_RESULTS_EVERY_SECONDS
+              value: "NONE"
+            - name: KEEP_HISTORY
+              value: "TRUE"
+            - name: KEEP_HISTORY_LATEST
+              value: "25"
+          ports:
+            - containerPort: 5050
+          readinessProbe:
+            tcpSocket:
+              port: 5050
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+        - name: allure-ui
+          image: frankescobar/allure-docker-service-ui:8.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: ALLURE_DOCKER_PUBLIC_API_URL
+              value: "http://127.0.0.1:5050"
+            - name: ALLURE_DOCKER_PRIVATE_API_URL
+              value: "http://crypto-ledger-allure:5050"
+          ports:
+            - containerPort: 5252
+          readinessProbe:
+            tcpSocket:
+              port: 5252
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "50m", memory: "128Mi" }
+            limits: { cpu: "250m", memory: "256Mi" }
+> builder · inkling-2-mini-abliterated
+[0m$ [0mpython3 << 'EOF'
+import pathlib
+base = pathlib.Path('charts/crypto-ledger/templates')
+for p in base.glob('*.yaml'):
+    lines = p.read_text().splitlines()
+    res = []
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        indent = len(ln) - len(ln.lstrip())
+        if ln.strip() == 'metadata:' and indent >= 4:
+            res.append(ln)
+            i += 1
+            if i < len(lines) and lines[i].strip() == 'annotations:':
+                # remove annotations + sync-wave line
+                i += 2
+            continue
+        res.append(ln)
+        i += 1
+    p.write_text('\n'.join(res) + '\n')
+EOF
+helm lint charts/crypto-ledger 2>&1 | tail -5
+==> Linting charts/crypto-ledger
+[INFO] Chart.yaml: icon is recommended
+
+1 chart(s) linted, 0 chart(s) failed
+> builder · inkling-2-mini-abliterated
+[0m$ [0mgrep -c "sync-wave" charts/crypto-ledger/templates/*.yaml; git remote -v; git status --short
+charts/crypto-ledger/templates/allure.yaml:2
+charts/crypto-ledger/templates/api.yaml:3
+charts/crypto-ledger/templates/azurite.yaml:2
+charts/crypto-ledger/templates/configmap.yaml:1
+charts/crypto-ledger/templates/grafana.yaml:3
+charts/crypto-ledger/templates/keda-scaledobject.yaml:1
+charts/crypto-ledger/templates/pgbouncer.yaml:2
+charts/crypto-ledger/templates/postgres.yaml:2
+charts/crypto-ledger/templates/prometheus.yaml:3
+charts/crypto-ledger/templates/rbac.yaml:5
+charts/crypto-ledger/templates/redis-sentinels.yaml:2
+charts/crypto-ledger/templates/redis.yaml:4
+charts/crypto-ledger/templates/secret.yaml:1
+charts/crypto-ledger/templates/worker.yaml:1
+origin	git@github.com:igraneros99/CryptoChaosLab.git (fetch)
+origin	git@github.com:igraneros99/CryptoChaosLab.git (push)
+ M .ai/MORNING_REPORT.md
+ M charts/crypto-ledger/templates/allure.yaml
+ M charts/crypto-ledger/templates/api.yaml
+ M charts/crypto-ledger/templates/azurite.yaml
+ M charts/crypto-ledger/templates/configmap.yaml
+ M charts/crypto-ledger/templates/grafana.yaml
+ M charts/crypto-ledger/templates/keda-scaledobject.yaml
+ M charts/crypto-ledger/templates/pgbouncer.yaml
+ M charts/crypto-ledger/templates/postgres.yaml
+ M charts/crypto-ledger/templates/prometheus.yaml
+ M charts/crypto-ledger/templates/rbac.yaml
+ M charts/crypto-ledger/templates/redis-sentinels.yaml
+ M charts/crypto-ledger/templates/redis.yaml
+ M charts/crypto-ledger/templates/secret.yaml
+ M charts/crypto-ledger/templates/worker.yaml
+ M gitops/argocd-app.yaml
+?? .ai/night-shift.log
+> builder · inkling-2-mini-abliterated
+[0m$ [0mgit add charts/crypto-ledger/templates gitops/argocd-app.yaml && git commit -m "feat(gitops): add sync-wave annotations and ArgoCD automated sync" -q && git push origin feat/v3-gitops-supply-chain 2>&1 | tail -3
+To github.com:igraneros99/CryptoChaosLab.git
+   1a2671c..1571722  feat/v3-gitops-supply-chain -> feat/v3-gitops-supply-chain
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd apply -f gitops/argocd-app.yaml && sleep 20 && kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'
+application.argoproj.io/crypto-ledger configured
+Synced Degraded
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.conditions}' | head -c 2000; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get pods
+NAME                                              READY   STATUS    RESTARTS        AGE
+crypto-ledger-allure-547d6c7d7b-6jn87             2/2     Running   0               46m
+crypto-ledger-api-7559ff6f58-dzpxv                1/1     Running   0               72m
+crypto-ledger-api-7559ff6f58-h8twc                1/1     Running   0               83m
+crypto-ledger-azurite-69f78977d7-kkjsf            1/1     Running   0               46m
+crypto-ledger-grafana-8456cb549-skjr9             1/1     Running   1 (7h54m ago)   23h
+crypto-ledger-pgbouncer-5df9ccdd-vcvnn            1/1     Running   0               46m
+crypto-ledger-postgres-0                          1/1     Running   0               4h3m
+crypto-ledger-prometheus-57dbcf45f5-db276         1/1     Running   1 (7h54m ago)   24h
+crypto-ledger-redis-master-0                      1/1     Running   0               71m
+crypto-ledger-redis-replica-0                     1/1     Running   1 (7h54m ago)   24h
+crypto-ledger-redis-sentinel-1-5bb8688bf4-75cdb   1/1     Running   1 (7h54m ago)   24h
+crypto-ledger-redis-sentinel-2-67c94489f5-qfggs   1/1     Running   1 (7h54m ago)   24h
+crypto-ledger-redis-sentinel-3-76856fbffb-thsxx   1/1     Running   1 (7h54m ago)   24h
+crypto-ledger-worker-f498fd9cd-gr7nd              1/1     Running   0               83m
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.conditions}' 2>&1; echo ---; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o json | python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps(d['status'], indent=1))" | head -60
+---
+{
+ "controllerNamespace": "argocd",
+ "health": {
+  "lastTransitionTime": "2026-12-08T15:30:29Z",
+  "message": "Caused by keda.sh/ScaledObject:cryptochaoslab/crypto-ledger-worker",
+  "status": "Degraded"
+ },
+ "history": [
+  {
+   "deployStartedAt": "2026-12-07T23:06:33Z",
+   "deployedAt": "2026-12-07T23:06:34Z",
+   "id": 0,
+   "initiatedBy": {
+    "automated": true
+   },
+   "revision": "c22d709c9b5f77d095e8f16a5a6cf86ee606c5ab",
+   "source": {
+    "path": "charts/crypto-ledger",
+    "repoURL": "https://github.com/igraneros99/CryptoChaosLab.git",
+    "targetRevision": "feat/v2-k8s-gitops-bdd"
+   }
+  },
+  {
+   "deployStartedAt": "2026-12-08T03:18:23Z",
+   "deployedAt": "2026-12-08T03:18:24Z",
+   "id": 1,
+   "initiatedBy": {
+    "automated": true
+   },
+   "revision": "036ce863b44d72467e84283e1d64434955b9fa39",
+   "source": {
+    "path": "charts/crypto-ledger",
+    "repoURL": "https://github.com/igraneros99/CryptoChaosLab.git",
+    "targetRevision": "feat/v2-k8s-gitops-bdd"
+   }
+  },
+  {
+   "deployStartedAt": "2026-12-08T14:42:43Z",
+   "deployedAt": "2026-12-08T14:42:45Z",
+   "id": 2,
+   "initiatedBy": {
+    "automated": true
+   },
+   "revision": "ce45f28ca8d1ffb276dea86353a09ed9fac9aec3",
+   "source": {
+    "path": "charts/crypto-ledger",
+    "repoURL": "https://github.com/igraneros99/CryptoChaosLab.git",
+    "targetRevision": "feat/v2-k8s-gitops-bdd"
+   }
+  },
+  {
+   "deployStartedAt": "2026-12-08T21:00:55Z",
+   "deployedAt": "2026-12-08T21:01:05Z",
+   "id": 3,
+   "initiatedBy": {
+    "automated": true
+   },
+   "revision": "15717223a752d5b5073de44147ad50055f187b86",
+   "source": {
+    "path": "charts/crypto-ledger",
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker; kubectl --context kind-cryptochaoslab -n cryptochaoslab describe scaledobject crypto-ledger-worker 2>&1 | tail -20
+NAME                   SCALETARGETKIND      SCALETARGETNAME        MIN   MAX   READY   ACTIVE    FALLBACK   PAUSED   TRIGGERS         AUTHENTICATIONS   AGE
+crypto-ledger-worker   apps/v1.Deployment   crypto-ledger-worker   1     6     False   Unknown   False      False    redis-sentinel                     24h
+    s0-redis-settlement_queue:
+      Is Active:   false
+  Triggers Types:  redis-sentinel
+Events:
+  Type     Reason            Age                 From           Message
+  ----     ------            ----                ----           -------
+  Warning  KEDAScalerFailed  62m (x23 over 78m)  keda-operator  connection to redis sentinel failed: redis: all sentinels specified in configuration are unreachable: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+  Warning  KEDAScalerFailed  44m (x22 over 61m)  keda-operator  connection to redis sentinel failed: redis: all sentinels specified in configuration are unreachable: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+  Normal   KEDAScalerInfo    46m (x2 over 46m)   keda-admission  PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+  Warning  KEDAScalerFailed  23m (x24 over 43m)  keda-operator   connection to redis sentinel failed: redis: all sentinels specified in configuration are unreachable: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+  Normal  KEDAScalerInfo  35s (x2 over 35s)  keda-admission  PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+  Normal  KEDAScalerInfo  25s (x2 over 25s)  keda-admission  PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+  Normal  KEDAScalerInfo  25s (x2 over 25s)  keda-admission  PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+  Normal  KEDAScalerInfo  25s (x2 over 25s)  keda-admission  PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+> builder · inkling-2-mini-abliterated
+[0m$ [0msleep 30; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.status.conditions}' | head -c 800
+Synced Degraded
+[{"message":"failed to ensure HPA is correctly created for ScaledObject: connection to redis sentinel failed: redis: all sentinels specified in configuration are unreachable: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving\ndial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving\ndial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving","reason":"ScaledObjectCheckFailed","status":"False","type":"Ready"},{"message":"ScaledObject check failed","reason":"UnknownState","status":"Unknown","type":"Active"},{"message":"No fallbacks are active on this scaled object","reason":"NoFallbackFound","status":"False","type":"Fallback"},{"status":"False","type":"Paused"},{"message":"HPA is actively scaling","reaso
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab get pods -n kube-system | grep coredns; kubectl --context kind-cryptochaoslab exec -n cryptochaoslab crypto-ledger-worker-f498fd9cd-gr7nd -- getent hosts crypto-ledger-redis-sentinel-1 2>&1 | head
+coredns-5d78c9869d-blfwb                               1/1     Running   1 (7h55m ago)   24h
+coredns-5d78c9869d-fbbkz                               1/1     Running   1 (7h55m ago)   24h
+10.96.24.234    crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab get pods -n keda; 
+NAME                                               READY   STATUS    RESTARTS        AGE
+keda-admission-webhooks-75dc5b4577-zv9p6           1/1     Running   2 (7h54m ago)   24h
+keda-operator-85fd8859f5-d6c9z                     1/1     Running   2 (7h55m ago)   24h
+keda-operator-metrics-apiserver-57c7c4d7cd-kl4nh   1/1     Running   1 (7h55m ago)   24h
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda delete pod keda-operator-85fd8859f5-d6c9z --grace-period=0 2>&1; sleep 45; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.status.conditions[0].message}'
+pod "keda-operator-85fd8859f5-d6c9z" deleted from keda namespace
+Synced Degraded
+failed to ensure HPA is correctly created for ScaledObject: connection to redis sentinel failed: redis: all sentinels specified in configuration are unreachable: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda -o name; kubectl --context kind-cryptochaoslab -n keda exec $(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda -o jsonpath='{.items[0].metadata.name}') -- sh -c "getent hosts crypto-ledger-redis-sentinel-1 || nslookup crypto-ledger-redis-sentinel-1" 2>&1 | head
+error: error executing jsonpath "{.items[0].metadata.name}": Error executing template: array index out of bounds: index 0, length 0. Printing more information for debugging the template:
+	template was:
+		{.items[0].metadata.name}
+	object given to jsonpath engine was:
+		map[string]interface {}{"apiVersion":"v1", "items":[]interface {}{}, "kind":"List", "metadata":map[string]interface {}{"resourceVersion":""}}
+
+
+error: pod, type/name or --filename must be specified
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda get pods -L app.kubernetes.io/name 2>&1; kubectl --context kind-cryptochaoslab -n keda get pods
+NAME                                               READY   STATUS    RESTARTS        AGE   NAME
+keda-admission-webhooks-75dc5b4577-zv9p6           1/1     Running   2 (7h55m ago)   24h   keda-admission-webhooks
+keda-operator-85fd8859f5-jnnvg                     1/1     Running   0               55s   keda-operator
+keda-operator-metrics-apiserver-57c7c4d7cd-kl4nh   1/1     Running   1 (7h56m ago)   24h   keda-operator-metrics-apiserver
+NAME                                               READY   STATUS    RESTARTS        AGE
+keda-admission-webhooks-75dc5b4577-zv9p6           1/1     Running   2 (7h55m ago)   24h
+keda-operator-85fd8859f5-jnnvg                     1/1     Running   0               55s
+keda-operator-metrics-apiserver-57c7c4d7cd-kl4nh   1/1     Running   1 (7h56m ago)   24h
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda exec keda-operator-85fd8859f5-jnnvg -- sh -c "getent hosts crypto-ledger-redis-sentinel-1; nslookup crypto-ledger-redis-sentinel-1 2>&1 | tail -5" 2>&1
+error: Internal error occurred: error executing command in container: failed to exec in container: failed to start exec "2cfb449c0f7aaa126ce0d50664331e29b7305ff4cbc7d542c668cee9e0785ffb": OCI runtime exec failed: exec failed: unable to start container process: exec: "sh": executable file not found in $PATH: unknown
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda exec keda-operator-85fd8859f5-jnnvg -- ls 2>&1 | head
+error: Internal error occurred: error executing command in container: failed to exec in container: failed to start exec "2a774666362a3dd1baba36b3936f51da8a9534085ad169f98f8aa8c1557004b9": OCI runtime exec failed: exec failed: unable to start container process: exec: "ls": executable file not found in $PATH: unknown
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n cryptochaoslab get endpoints crypto-ledger-redis-sentinel-1 crypto-ledger-redis-sentinel-2 crypto-ledger-redis-sentinel-3; kubectl --context kind-cryptochaoslab -n cryptochaoslab get svc | grep sentinel
+NAME                             ENDPOINTS           AGE
+crypto-ledger-redis-sentinel-1   10.244.1.3:26379    24h
+crypto-ledger-redis-sentinel-2   10.244.2.2:26379    24h
+crypto-ledger-redis-sentinel-3   10.244.2.20:26379   24h
+crypto-ledger-redis-sentinel-1   ClusterIP   10.96.24.234    <none>        26379/TCP                       24h
+crypto-ledger-redis-sentinel-2   ClusterIP   10.96.251.193   <none>        26379/TCP                       24h
+crypto-ledger-redis-sentinel-3   ClusterIP   10.96.237.122   <none>        26379/TCP                       24h
+> builder · inkling-2-mini-abliterated
+[0m$ [0msleep 60; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.status.conditions[0].status} {.status.conditions[0].reason}'
+Synced Degraded
+False ScaledObjectCheckFailed
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda logs keda-operator-85fd8859f5-jnnvg 2>&1 | tail -20
+redis: 2026/12/08 21:04:45 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:45 sentinel.go:1069: sentinel: GetMasterAddrByName addr=crypto-ledger-redis-sentinel-2:26379, master="mymaster" failed: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:46 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:47 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:47 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:47 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:47 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:47 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:04:47 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n kube-system delete pod -l k8s-app=kube-dns --grace-period=0 2>&1; sleep 30; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'
+pod "coredns-5d78c9869d-blfwb" deleted from kube-system namespace
+pod "coredns-5d78c9869d-fbbkz" deleted from kube-system namespace
+Synced Degraded
+> builder · inkling-2-mini-abliterated
+[0m$ [0msleep 60; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.status.conditions[0].status} {.status.conditions[0].reason}'
+Synced Degraded
+False ScaledObjectCheckFailed
+> builder · inkling-2-mini-abliterated
+[0m$ [0mcat charts/crypto-ledger/templates/keda-scaledobject.yaml
+{{- if .Values.keda.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: crypto-ledger-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: crypto-ledger-worker
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  pollingInterval: 5
+  cooldownPeriod: 30
+  triggers:
+    - type: redis-sentinel
+      metadata:
+        addresses: {{ .Values.app.redisSentinelHosts | quote }}
+        sentinelMaster: {{ .Values.app.redisSentinelName | quote }}
+        listName: {{ .Values.app.settlementQueue | quote }}
+        listLength: "5"
+{{- end }}
+> builder · inkling-2-mini-abliterated
+[0m$ [0mgrep -E "redisSentinel|settlementQueue" charts/crypto-ledger/values.yaml
+redisSentinelHosts: "crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379"
+  redisSentinelName: "mymaster"
+  settlementQueue: "settlement_queue"
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n cryptochaoslab exec crypto-ledger-worker-f498fd9cd-gr7nd -- true 2>&1; kubectl --context kind-cryptochaoslab -n cryptochaoslab exec crypto-ledger-worker-f498fd9cd-gr7nd -- python3 -c "import socket;print(socket.gethostbyname('crypto-ledger-redis-sentinel-1'))" 2>&1
+10.96.24.234
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda delete pod -l app.kubernetes.io/name=keda-operator --grace-period=0 2>&1; sleep 60; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.status.conditions[0].status}'
+pod "keda-operator-85fd8859f5-jnnvg" deleted from keda namespace
+Synced Degraded
+False
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda logs keda-operator-85fd8859f5-* 2>&1 | tail -8
+error: error from server (NotFound): pods "keda-operator-85fd8859f5-*" not found in namespace "keda"
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda get pods; POD=$(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda-operator -o jsonpath='{.items[0].metadata.name}'); echo $POD; kubectl --context kind-cryptochaoslab -n keda logs $POD 2>&1 | tail -8
+NAME                                               READY   STATUS    RESTARTS     AGE
+keda-admission-webhooks-75dc5b4577-zv9p6           1/1     Running   2 (8h ago)   24h
+keda-operator-85fd8859f5-c768g                     1/1     Running   0            67s
+keda-operator-metrics-apiserver-57c7c4d7cd-kl4nh   1/1     Running   1 (8h ago)   24h
+keda-operator-85fd8859f5-c768g
+redis: 2026/12/08 21:13:26 sentinel.go:1069: sentinel: GetMasterAddrByName addr=crypto-ledger-redis-sentinel-3:26379, master="mymaster" failed: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:13:26 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:13:26 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:13:26 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:13:26 sentinel.go:1069: sentinel: GetMasterAddrByName addr=crypto-ledger-redis-sentinel-2:26379, master="mymaster" failed: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:13:26 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:13:26 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:13:26 sentinel.go:1069: sentinel: GetMasterAddrByName addr=crypto-ledger-redis-sentinel-1:26379, master="mymaster" failed: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n kube-system logs coredns-5d78c9869d-* --tail=5 2>&1 | tail -30
+error: error from server (NotFound): pods "coredns-5d78c9869d-*" not found in namespace "kube-system"
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n kube-system get pods; kubectl --context kind-cryptochaoslab -n kube-system logs $(kubectl --context kind-cryptochaoslab -n kube-system get pods -l k8s-app=kube-dns -o jsonpath='{.items[0].metadata.name}') --tail=10 2>&1
+NAME                                                   READY   STATUS    RESTARTS     AGE
+coredns-5d78c9869d-qv4nm                               1/1     Running   0            8m41s
+coredns-5d78c9869d-r44c4                               1/1     Running   0            8m41s
+etcd-cryptochaoslab-control-plane                      1/1     Running   0            8h
+kindnet-8dsc5                                          1/1     Running   1 (8h ago)   24h
+kindnet-cb4hq                                          1/1     Running   1 (8h ago)   24h
+kindnet-n7gdl                                          1/1     Running   1 (8h ago)   24h
+kube-apiserver-cryptochaoslab-control-plane            1/1     Running   0            8h
+kube-controller-manager-cryptochaoslab-control-plane   1/1     Running   1 (8h ago)   24h
+kube-proxy-9xgsp                                       1/1     Running   1 (8h ago)   24h
+kube-proxy-cbr8n                                       1/1     Running   1 (8h ago)   24h
+kube-proxy-xwjf8                                       1/1     Running   1 (8h ago)   24h
+kube-scheduler-cryptochaoslab-control-plane            1/1     Running   1 (8h ago)   24h
+.:53
+[INFO] plugin/reload: Running configuration SHA512 = 591cf328cccc12bc490481273e738df59329c62c0b729d94e8b61db9961c2fa5f046dd37f1cf888b953814040d180f52594972691cd6ff41be96639138a43908
+CoreDNS-1.10.1
+linux/amd64, go1.20, 055b2c3
+> builder · inkling-2-mini-abliterated
+[0m$ [0msleep 90; POD=$(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda-operator -o jsonpath='{.items[0].metadata.name}'); kubectl --context kind-cryptochaoslab -n keda logs $POD 2>&1 | tail -5; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'
+redis: 2026/12/08 21:15:25 sentinel.go:1069: sentinel: GetMasterAddrByName addr=crypto-ledger-redis-sentinel-1:26379, master="mymaster" failed: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:15:25 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:15:25 sentinel.go:1069: sentinel: GetMasterAddrByName addr=crypto-ledger-redis-sentinel-2:26379, master="mymaster" failed: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:15:25 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:15:25 sentinel.go:1069: sentinel: GetMasterAddrByName addr=crypto-ledger-redis-sentinel-3:26379, master="mymaster" failed: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+Synced Degraded
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda get pods -o wide; kubectl --context kind-cryptochaoslab -n kube-system get pods -o wide | head
+NAME                                               READY   STATUS    RESTARTS     AGE     IP            NODE                     NOMINATED NODE   READINESS GATES
+keda-admission-webhooks-75dc5b4577-zv9p6           1/1     Running   2 (8h ago)   24h     10.244.1.5    cryptochaoslab-worker2   <none>           <none>
+keda-operator-85fd8859f5-c768g                     1/1     Running   0            3m16s   10.244.2.91   cryptochaoslab-worker    <none>           <none>
+keda-operator-metrics-apiserver-57c7c4d7cd-kl4nh   1/1     Running   1 (8h ago)   24h     10.244.2.12   cryptochaoslab-worker    <none>           <none>
+NAME                                                   READY   STATUS    RESTARTS     AGE   IP             NODE                           NOMINATED NODE   READINESS GATES
+coredns-5d78c9869d-qv4nm                               1/1     Running   0            10m   10.244.1.101   cryptochaoslab-worker2         <none>           <none>
+coredns-5d78c9869d-r44c4                               1/1     Running   0            10m   10.244.2.90    cryptochaoslab-worker          <none>           <none>
+etcd-cryptochaoslab-control-plane                      1/1     Running   0            8h    172.18.0.2     cryptochaoslab-control-plane   <none>           <none>
+kindnet-8dsc5                                          1/1     Running   1 (8h ago)   24h   172.18.0.4     cryptochaoslab-worker2         <none>           <none>
+kindnet-cb4hq                                          1/1     Running   1 (8h ago)   24h   172.18.0.3     cryptochaoslab-worker          <none>           <none>
+kindnet-n7gdl                                          1/1     Running   1 (8h ago)   24h   172.18.0.2     cryptochaoslab-control-plane   <none>           <none>
+kube-apiserver-cryptochaoslab-control-plane            1/1     Running   0            8h    172.18.0.2     cryptochaoslab-control-plane   <none>           <none>
+kube-controller-manager-cryptochaoslab-control-plane   1/1     Running   1 (8h ago)   24h   172.18.0.2     cryptochaoslab-control-plane   <none>           <none>
+kube-proxy-9xgsp                                       1/1     Running   1 (8h ago)   24h   172.18.0.2     cryptochaoslab-control-plane   <none>           <none>
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n cryptochaoslab get pod crypto-ledger-worker-f498fd9cd-gr7nd -o jsonpath='{.spec.nodeName}'; echo; kubectl --context kind-cryptochaoslab -n kube-system exec coredns-5d78c9869d-r44c4 -- cat /etc/coredns/Corefile 2>&1 | head -30
+cryptochaoslab-worker2
+error: Internal error occurred: error executing command in container: failed to exec in container: failed to start exec "7a3d78aacb979f11eedecefb555812111aa272da21fe451c1d4171a20282fe61": OCI runtime exec failed: exec failed: unable to start container process: exec: "cat": executable file not found in $PATH: unknown
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n kube-system logs coredns-5d78c9869d-r44c4 --tail=15 2>&1; echo ===; kubectl --context kind-cryptochaoslab -n kube-system logs coredns-5d78c9869d-qv4nm --tail=10 2>&1
+.:53
+[INFO] plugin/reload: Running configuration SHA512 = 591cf328cccc12bc490481273e738df59329c62c0b729d94e8b61db9961c2fa5f046dd37f1cf888b953814040d180f52594972691cd6ff41be96639138a43908
+CoreDNS-1.10.1
+linux/amd64, go1.20, 055b2c3
+===
+.:53
+[INFO] plugin/reload: Running configuration SHA512 = 591cf328cccc12bc490481273e738df59329c62c0b729d94e8b61db9961c2fa5f046dd37f1cf888b953814040d180f52594972691cd6ff41be96639138a43908
+CoreDNS-1.10.1
+linux/amd64, go1.20, 055b2c3
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n kube-system get pods -o wide | grep -E "kube-proxy|worker"
+coredns-5d78c9869d-qv4nm                               1/1     Running   0            11m   10.244.1.101   cryptochaoslab-worker2         <none>           <none>
+coredns-5d78c9869d-r44c4                               1/1     Running   0            11m   10.244.2.90    cryptochaoslab-worker          <none>           <none>
+kindnet-8dsc5                                          1/1     Running   1 (8h ago)   24h   172.18.0.4     cryptochaoslab-worker2         <none>           <none>
+kindnet-cb4hq                                          1/1     Running   1 (8h ago)   24h   172.18.0.3     cryptochaoslab-worker          <none>           <none>
+kube-proxy-9xgsp                                       1/1     Running   1 (8h ago)   24h   172.18.0.2     cryptochaoslab-control-plane   <none>           <none>
+kube-proxy-cbr8n                                       1/1     Running   1 (8h ago)   24h   172.18.0.4     cryptochaoslab-worker2         <none>           <none>
+kube-proxy-xwjf8                                       1/1     Running   1 (8h ago)   24h   172.18.0.3     cryptochaoslab-worker          <none>           <none>
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n kube-system delete pod kube-proxy-xwjf8 --grace-period=0 2>&1; sleep 30; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n keda logs $(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda-operator -o jsonpath='{.items[0].metadata.name}') 2>&1 | tail -3
+pod "kube-proxy-xwjf8" deleted from kube-system namespace
+Synced Degraded
+redis: 2026/12/08 21:16:49 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:16:49 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:16:49 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n kube-system delete pod coredns-5d78c9869d-r44c4 --grace-period=0; sleep 40; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n keda logs $(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda-operator -o jsonpath='{.items[0].metadata.name}') --tail=3 2>&1
+pod "coredns-5d78c9869d-r44c4" deleted from kube-system namespace
+Synced Degraded
+redis: 2026/12/08 21:17:40 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:17:40 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:17:40 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab get pods -A -o wide | grep worker | grep -v "control-plane\|worker2"
+argocd               argocd-repo-server-c985d9dcd-t7mvd                     1/1     Running   1 (8h ago)   24h     10.244.2.23    cryptochaoslab-worker          <none>           <none>
+argocd               argocd-server-58bd5fc974-mr72q                         1/1     Running   1 (8h ago)   24h     10.244.2.19    cryptochaoslab-worker          <none>           <none>
+chaos-mesh           chaos-controller-manager-59d468b6ff-dbm2h              1/1     Running   1 (8h ago)   24h     10.244.2.18    cryptochaoslab-worker          <none>           <none>
+chaos-mesh           chaos-controller-manager-59d468b6ff-tmws7              1/1     Running   1 (8h ago)   24h     10.244.2.14    cryptochaoslab-worker          <none>           <none>
+chaos-mesh           chaos-daemon-zlgbl                                     1/1     Running   1 (8h ago)   24h     10.244.2.6     cryptochaoslab-worker          <none>           <none>
+cryptochaoslab       crypto-ledger-allure-547d6c7d7b-6jn87                  2/2     Running   0            62m     10.244.2.88    cryptochaoslab-worker          <none>           <none>
+cryptochaoslab       crypto-ledger-api-7559ff6f58-h8twc                     1/1     Running   0            99m     10.244.2.76    cryptochaoslab-worker          <none>           <none>
+cryptochaoslab       crypto-ledger-grafana-8456cb549-skjr9                  1/1     Running   1 (8h ago)   23h     10.244.2.7     cryptochaoslab-worker          <none>           <none>
+cryptochaoslab       crypto-ledger-redis-master-0                           1/1     Running   0            87m     10.244.2.87    cryptochaoslab-worker          <none>           <none>
+cryptochaoslab       crypto-ledger-redis-sentinel-2-67c94489f5-qfggs        1/1     Running   1 (8h ago)   24h     10.244.2.2     cryptochaoslab-worker          <none>           <none>
+cryptochaoslab       crypto-ledger-redis-sentinel-3-76856fbffb-thsxx        1/1     Running   1 (8h ago)   24h     10.244.2.20    cryptochaoslab-worker          <none>           <none>
+default              crypto-ledger-api-65d4b4b6b5-fllds                     1/1     Running   1 (8h ago)   22h     10.244.2.17    cryptochaoslab-worker          <none>           <none>
+default              crypto-ledger-grafana-8456cb549-6hzzm                  1/1     Running   1 (8h ago)   22h     10.244.2.5     cryptochaoslab-worker          <none>           <none>
+default              crypto-ledger-redis-replica-0                          1/1     Running   1 (8h ago)   22h     10.244.2.10    cryptochaoslab-worker          <none>           <none>
+default              crypto-ledger-redis-sentinel-2-67c94489f5-fwvkn        1/1     Running   1 (8h ago)   22h     10.244.2.16    cryptochaoslab-worker          <none>           <none>
+default              crypto-ledger-redis-sentinel-3-76856fbffb-ndcvr        1/1     Running   1 (8h ago)   22h     10.244.2.11    cryptochaoslab-worker          <none>           <none>
+default              crypto-ledger-worker-786cdb99cf-qns5n                  1/1     Running   1 (8h ago)   22h     10.244.2.8     cryptochaoslab-worker          <none>           <none>
+keda                 keda-operator-85fd8859f5-c768g                         1/1     Running   0            5m28s   10.244.2.91    cryptochaoslab-worker          <none>           <none>
+keda                 keda-operator-metrics-apiserver-57c7c4d7cd-kl4nh       1/1     Running   1 (8h ago)   24h     10.244.2.12    cryptochaoslab-worker          <none>           <none>
+kube-system          kindnet-cb4hq                                          1/1     Running   1 (8h ago)   24h     172.18.0.3     cryptochaoslab-worker          <none>           <none>
+kube-system          kube-proxy-znhdh                                       1/1     Running   0            88s     172.18.0.3     cryptochaoslab-worker          <none>           <none>
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n cryptochaoslab exec crypto-ledger-redis-sentinel-2-67c94489f5-qfggs -- bash -c "getent hosts crypto-ledger-redis-sentinel-1" 2>&1 || kubectl --context kind-cryptochaoslab -n cryptochaoslab exec crypto-ledger-redis-sentinel-2-67c94489f5-qfggs -- sh -c "getent hosts crypto-ledger-redis-sentinel-1" 2>&1
+error: Internal error occurred: error executing command in container: failed to exec in container: failed to start exec "c9268bb7af428185293420cc17a6def45ed102da486f31cd0caa8d2d6b684f15": OCI runtime exec failed: exec failed: unable to start container process: exec: "bash": executable file not found in $PATH: unknown
+10.96.24.234      crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local  crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local crypto-ledger-redis-sentinel-1
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda delete pod keda-operator-85fd8859f5-c768g --grace-period=0; sleep 60; POD=$(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda-operator -o jsonpath='{.items[0].metadata.name}'); echo $POD; kubectl --context kind-cryptochaoslab -n keda logs $POD --tail=4 2>&1; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'
+pod "keda-operator-85fd8859f5-c768g" deleted from keda namespace
+keda-operator-85fd8859f5-lt2fc
+redis: 2026/12/08 21:19:18 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-2 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:19:18 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:19:18 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:19:18 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+Synced Degraded
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda get deploy keda-operator -o jsonpath='{.spec.template.spec.containers[*].env}' 2>&1; kubectl --context kind-cryptochaoslab -n keda get deploy -o jsonpath='{.items[*].metadata.name}' 2>&1
+[{"name":"KEDA_SERVICE_ACCOUNT_TOKEN_AUDIENCES","value":"[{\"audience\":\"vault\"}]"},{"name":"WATCH_NAMESPACE"},{"name":"WATCH_LABEL_SELECTOR"},{"name":"WATCH_LABEL_SELECTOR_FOR_TRIGGERAUTH"},{"name":"POD_NAME","valueFrom":{"fieldRef":{"apiVersion":"v1","fieldPath":"metadata.name"}}},{"name":"POD_NAMESPACE","valueFrom":{"fieldRef":{"apiVersion":"v1","fieldPath":"metadata.namespace"}}},{"name":"OPERATOR_NAME","value":"keda-operator"},{"name":"KEDA_HTTP_DEFAULT_TIMEOUT","value":"3000"},{"name":"KEDA_KUBERNETES_API_TIMEOUT","value":"5s"},{"name":"KEDA_HTTP_MIN_TLS_VERSION","value":"TLS12"},{"name":"KEDA_HTTP_TLS_CIPHER_LIST"},{"name":"KEDA_SERVICE_MIN_TLS_VERSION","value":"TLS13"},{"name":"KEDA_SERVICE_TLS_CIPHER_LIST"}]keda-admission-webhooks keda-operator keda-operator-metrics-apiserver
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n cryptochaoslab exec crypto-ledger-allure-547d6c7d7b-6jn87 -c allure -- sh -c "getent hosts crypto-ledger-redis-sentinel-1" 2>&1 || kubectl --context kind-cryptochaoslab -n cryptochaoslab exec crypto-ledger-grafana-8456cb549-skjr9 -- getent hosts crypto-ledger-redis-sentinel-1 2>&1
+10.96.24.234    crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local
+> builder · inkling-2-mini-abliterated
+[0m$ [0mgrep -n "redisSentinelHosts" charts/crypto-ledger/values.yaml
+13:  redisSentinelHosts: "crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379"
+> builder · inkling-2-mini-abliterated
+[0m$ [0msed -i 's|crypto-ledger-redis-sentinel-\([0-9]\):26379|crypto-ledger-redis-sentinel-\1.cryptochaoslab.svc.cluster.local:26379|g' charts/crypto-ledger/values.yaml && grep redisSentinelHosts charts/crypto-ledger/values.yaml
+redisSentinelHosts: "crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-2.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-3.cryptochaoslab.svc.cluster.local:26379"
+> builder · inkling-2-mini-abliterated
+[0m$ [0mgit add charts/crypto-ledger/values.yaml && git commit -m "fix(keda): use FQDN redis sentinel hosts" -q && git push origin feat/v3-gitops-supply-chain 2>&1 | tail -2; sleep 40; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.status.conditions[0].status} {.status.conditions[0].reason}'
+To github.com:igraneros99/CryptoChaosLab.git
+   1571722..178ea15  feat/v3-gitops-supply-chain -> feat/v3-gitops-supply-chain
+Synced Degraded
+False ScaledObjectCheckFailed
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n keda logs $(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda-operator -o jsonpath='{.items[0].metadata.name}') --tail=4 2>&1
+redis: 2026/12/08 21:20:50 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:20:50 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:20:50 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+redis: 2026/12/08 21:20:50 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-1 on 10.96.0.10:53: server misbehaving
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.spec.triggers[0].metadata.addresses}'; echo; kubectl --context kind-cryptochaoslab -n keda logs $(kubectl --context kind-cryptochaoslab -n keda get pods -l app.kubernetes.io/name=keda-operator -o jsonpath='{.items[0].metadata.name}') --tail=1
+crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379
+redis: 2026/12/08 21:20:59 pool.go:770: redis: connection pool: failed to dial after 5 attempts: dial tcp: lookup crypto-ledger-redis-sentinel-3 on 10.96.0.10:53: server misbehaving
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd patch application crypto-ledger --type merge -p '{"operation":{"initiatedBy":{"manual":true}}}' 2>&1; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o json | python3 -c "import json,sys; print(json.load(sys.stdin)['spec']['source'].get('targetRevision'))"
+Warning: unknown field "operation.initiatedBy.manual"
+application.argoproj.io/crypto-ledger patched
+feat/v3-gitops-supply-chain
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd annotate application crypto-ledger argocd.argoproj.io/refresh=hard --overwrite 2>&1; sleep 20; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.spec.triggers[0].metadata.addresses}'
+application.argoproj.io/crypto-ledger annotated
+crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd get application crypto-ledger -o json | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['status']['sync']['status'], d['status']['sync'].get('revision','?'))"; echo; kubectl --context kind-cryptochaoslab -n argocd get application crypto-ledger -o jsonpath='{.status.sync.revision}'
+OutOfSync 178ea159a82aadb2adc0fab06f4209322f7110c6
+
+178ea159a82aadb2adc0fab06f4209322f7110c6
+> builder · inkling-2-mini-abliterated
+[0m$ [0mwhich argocd && argocd app sync crypto-ledger --context kind-cryptochaoslab 2>&1 | tail -5
+(no output)
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; sleep 45; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.spec.triggers[0].metadata.addresses}'
+OutOfSync Degradedcrypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.revision} {.status.observedGeneration} {.status.sync.sources}'; echo; kubectl --context kind-cryptochaoslab -n argocd describe app crypto-ledger 2>&1 | tail -30
+178ea159a82aadb2adc0fab06f4209322f7110c6  
+      cryptochaoslab/worker:v2.0.0
+      edoburu/pgbouncer:v1.26.1-p0
+      frankescobar/allure-docker-service-ui:8.0.0
+      frankescobar/allure-docker-service:2.46.2
+      grafana/grafana:11.2.2
+      mcr.microsoft.com/azure-storage/azurite:3.33.0
+      postgres:16
+      prom/prometheus:v2.53.0
+      redis:7-alpine
+  Sync:
+    Compared To:
+      Destination:
+        Namespace:  cryptochaoslab
+        Server:     https://kubernetes.default.svc
+      Source:
+        Path:             charts/crypto-ledger
+        Repo URL:         https://github.com/igraneros99/CryptoChaosLab.git
+        Target Revision:  feat/v3-gitops-supply-chain
+    Revision:             178ea159a82aadb2adc0fab06f4209322f7110c6
+    Status:               OutOfSync
+Events:
+  Type     Reason              Age   From                           Message
+  ----     ------              ----  ----                           -------
+  Normal   OperationStarted    21m   argocd-application-controller  Initiated automated sync to '15717223a752d5b5073de44147ad50055f187b86'
+  Normal   OperationCompleted  21m   argocd-application-controller  Sync operation to 15717223a752d5b5073de44147ad50055f187b86 succeeded
+  Normal   OperationStarted    21m   argocd-application-controller  Initiated automated sync to '15717223a752d5b5073de44147ad50055f187b86'
+  Normal   ResourceUpdated     21m   argocd-application-controller  Updated sync status: OutOfSync -> Synced
+  Normal   OperationCompleted  21m   argocd-application-controller  Partial sync operation to 15717223a752d5b5073de44147ad50055f187b86 succeeded
+  Warning  OperationCompleted  91s   argocd-application-controller  Sync operation failed: Invalid operation request: no operation specified
+  Normal   ResourceUpdated     89s   argocd-application-controller  Updated sync status: Synced -> OutOfSync
+> builder · inkling-2-mini-abliterated
+[0m$ [0msleep 60; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.spec.triggers[0].metadata.addresses}'; echo; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'
+crypto-ledger-redis-sentinel-1:26379,crypto-ledger-redis-sentinel-2:26379,crypto-ledger-redis-sentinel-3:26379
+OutOfSync Degraded
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd annotate application crypto-ledger argocd.argoproj.io/refresh=hard --overwrite; sleep 15; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o json | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['status']['sync']['status'], d['status']['health']['status'])"
+application.argoproj.io/crypto-ledger annotated
+OutOfSync Degraded
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.operationState}' 2>&1; echo ---; kubectl --context kind-cryptochaoslab -n argocd get operation 2>&1 | head
+---
+error: the server doesn't have a resource type "operation"
+> builder · inkling-2-mini-abliterated
+[0m$ [0mkubectl --context kind-cryptochaoslab -n argocd delete application crypto-ledger; sleep 15; kubectl --context kind-cryptochaoslab -n argocd apply -f gitops/argocd-app.yaml; sleep 60; kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}'; echo; kubectl --context kind-cryptochaoslab -n cryptochaoslab get scaledobject crypto-ledger-worker -o jsonpath='{.spec.triggers[0].metadata.addresses}'
+application.argoproj.io "crypto-ledger" deleted from argocd namespace
+application.argoproj.io/crypto-ledger created
+Synced Healthy
+crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-2.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-3.cryptochaoslab.svc.cluster.local:26379
+> builder · inkling-2-mini-abliterated
+[0m$ [0mhelm lint charts/crypto-ledger && kubectl --context kind-cryptochaoslab -n argocd get app crypto-ledger -o jsonpath='{.status.sync.status} {.status.health.status}' | grep -q "Synced Healthy" && echo GATE_OK
+==> Linting charts/crypto-ledger
+[INFO] Chart.yaml: icon is recommended
+
+1 chart(s) linted, 0 chart(s) failed
+GATE_OK
+> builder · inkling-2-mini-abliterated
+[0m$ [0msed -i 's/- \[ \] \*\*V3-T1/- [x] **V3-T1/' .ai/TASKS.md && grep V3-T1 .ai/TASKS.md | cut -c1-80
+- [x] **V3-T1 (Pure ArgoCD GitOps & Sync Waves):** Configure `gitops/` App-of-Ap
+> builder · inkling-2-mini-abliterated

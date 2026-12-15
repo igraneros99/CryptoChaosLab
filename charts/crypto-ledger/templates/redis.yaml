@@ -1,6 +1,8 @@
 apiVersion: v1
 kind: Service
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   name: crypto-ledger-redis-master
   labels:
     {{- include "crypto-ledger.labels" . | nindent 4 }}
@@ -16,6 +18,8 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   name: crypto-ledger-redis-replica
   labels:
     {{- include "crypto-ledger.labels" . | nindent 4 }}
@@ -31,6 +35,8 @@ spec:
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   name: crypto-ledger-redis-master
   labels:
     {{- include "crypto-ledger.labels" . | nindent 4 }}
@@ -66,6 +72,8 @@ spec:
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   name: crypto-ledger-redis-replica
   labels:
     {{- include "crypto-ledger.labels" . | nindent 4 }}
