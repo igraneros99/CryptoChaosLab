@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import OutboxEvent, OutboxStatus
+from app.tracing import extract_context, tracer
 
 REDIS_HOST = os.getenv("REDIS_HOST", "127.0.0.1")
 REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
@@ -80,12 +81,14 @@ def dispatch_to_azurite(event: OutboxEvent, redis_client=None) -> bool:
 
 def dispatch_event(event: OutboxEvent, redis_client=None, do_azurite: bool = True) -> tuple[bool, str | None]:
     try:
-        dispatch_to_redis(event, redis_client=redis_client)
-        if do_azurite:
-            ok = dispatch_to_azurite(event, redis_client=redis_client)
-            if not ok:
-                return False, "azurite dispatch failed"
-        return True, None
+        tp = (event.payload or {}).get("traceparent")
+        with tracer("outbox.dispatch").start_as_current_span("outbox.dispatch", context=extract_context(tp)):
+            dispatch_to_redis(event, redis_client=redis_client)
+            if do_azurite:
+                ok = dispatch_to_azurite(event, redis_client=redis_client)
+                if not ok:
+                    return False, "azurite dispatch failed"
+            return True, None
     except Exception as e:
         return False, str(e)
 

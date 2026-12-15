@@ -67,6 +67,10 @@ spec:
               value: {{ .Values.app.redisSentinelName | quote }}
             - name: SETTLEMENT_QUEUE
               value: {{ .Values.app.settlementQueue | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: "crypto-ledger-api"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://crypto-ledger-tempo:4318/v1/traces"
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import AccountType, OutboxEvent
+from app.tracing import current_traceparent
 
 _LEDGER_LOCK = threading.RLock()
 
@@ -63,6 +64,7 @@ def _enqueue_outbox(session, txn):
         "idempotency_key": txn.idempotency_key,
         "tx_type": txn.tx_type.value,
         "status": txn.status.value,
+        "traceparent": current_traceparent(),
     }
     session.add(OutboxEvent(
         aggregate_id=txn.id,

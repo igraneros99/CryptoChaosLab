@@ -70,6 +70,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app import ledger
 from app.models import Account, Base, JournalTransaction
+from app.tracing import current_traceparent, init_tracing, tracer
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 if DATABASE_URL.startswith("sqlite"):
@@ -104,6 +105,8 @@ def get_db():
         db.close()
 
 
+init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-api"))
+
 app = FastAPI(title="Crypto Ledger API")
 
 @app.middleware("http")
@@ -121,6 +124,14 @@ async def add_security_headers(request, call_next):
     )
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return response
+
+
+@app.middleware("http")
+async def trace_requests(request, call_next):
+    from app.tracing import extract_context
+    ctx = extract_context(request.headers.get("traceparent"))
+    with tracer("crypto-ledger-api").start_as_current_span(f"HTTP {request.method} {request.url.path}", context=ctx):
+        return await call_next(request)
 
 
 @app.middleware("http")
@@ -256,7 +267,7 @@ def create_transaction(
             )
         else:
             raise ledger.LedgerError(f"unknown tx_type {tx_type}")
-        payload_job = json.dumps({"tx_id": str(txn.id), "tx_type": tx_type, "owner_id": owner_id})
+        payload_job = json.dumps({"tx_id": str(txn.id), "tx_type": tx_type, "owner_id": owner_id, "traceparent": current_traceparent()})
         queue_name = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")
         try:
             get_redis().rpush(queue_name, payload_job)

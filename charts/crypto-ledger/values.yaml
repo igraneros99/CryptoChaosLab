@@ -60,3 +60,7 @@ keda:
 
 sealedSecret:
   enabled: true
+
+tempo:
+  image: grafana/tempo:latest
+  port: 4318

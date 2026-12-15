@@ -7,12 +7,15 @@ from redis.sentinel import Sentinel
 from sqlalchemy import create_engine, text
 
 from app.storage import upload_snapshot
+from app.tracing import extract_context, init_tracing, tracer
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 _sentinel = None
 
 QUEUE = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")
 ALIVE_FILE = os.getenv("WORKER_ALIVE_FILE", "/tmp/worker.alive")
+
+init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-worker"))
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
 
@@ -37,6 +40,13 @@ audit_verified_total = 0
 
 
 def process(job):
+    global audit_verified_total
+    tp = job.get("traceparent")
+    with tracer("crypto-ledger-worker").start_as_current_span("worker.process", context=extract_context(tp)):
+        return _process_inner(job)
+
+
+def _process_inner(job):
     global audit_verified_total
     tx_id = job.get("tx_id")
     with engine.begin() as conn:
@@ -71,6 +81,11 @@ def process(job):
 
 
 def archive_batch(tx_id, result):
+    with tracer("crypto-ledger-worker").start_as_current_span("worker.archive_batch"):
+        return _archive_inner(tx_id, result)
+
+
+def _archive_inner(tx_id, result):
     try:
         if isinstance(tx_id, str):
             tx_id = tx_id.replace("-", "")
