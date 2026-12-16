@@ -85,6 +85,25 @@ def _record_postings(session, txn, postings: list[tuple[Account, Decimal]]):
     _assert_settled_balance(session, txn)
 
 
+def _resolve_fee_pool_id(session, asset, tenant_id):
+    row = session.execute(
+        select(Account.id).where(
+            Account.account_type == AccountType.FEE_POOL,
+            Account.asset == asset,
+            Account.tenant_id == tenant_id,
+        ).limit(1)
+    ).scalar_one_or_none()
+    if row is not None:
+        return row
+    return session.execute(
+        select(Account.id).where(
+            Account.account_type == AccountType.FEE_POOL,
+            Account.asset == asset,
+            Account.tenant_id == "default",
+        ).limit(1)
+    ).scalar_one_or_none()
+
+
 def _find_existing(session, idempotency_key, tenant_id: str | None = None):
     stmt = select(JournalTransaction).where(JournalTransaction.idempotency_key == idempotency_key)
     if tenant_id is not None:
@@ -115,16 +134,10 @@ def _deposit_locked(session, idempotency_key: str, account_id, amount: Decimal, 
         ).scalar_one_or_none()
         if acct_asset is None:
             raise LedgerError(f"Account {account_id} not found")
-        fee_pool_id = session.execute(
-            select(Account.id).where(
-                Account.account_type == AccountType.FEE_POOL,
-                Account.asset == acct_asset,
-                Account.tenant_id == tenant_id,
-            ).limit(1)
-        ).scalar_one_or_none()
+        fee_pool_id = _resolve_fee_pool_id(session, acct_asset, tenant_id)
         if fee_pool_id is None:
             raise LedgerError("FEE_POOL account not available for asset %s" % acct_asset.value)
-        accounts = _lock_accounts(session, [account_id, fee_pool_id], tenant_id)
+        accounts = _lock_accounts(session, [account_id, fee_pool_id])
         acct = accounts[account_id]
         fee_pool = accounts[fee_pool_id]
         if fee_pool.balance < amount:
@@ -161,13 +174,10 @@ def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal,
         acct_asset = session.execute(select(Account.asset).where(Account.id == account_id, Account.tenant_id == tenant_id)).scalar_one_or_none()
         if acct_asset is None:
             raise LedgerError(f"Account {account_id} not found")
-        fee_pool_row = session.execute(
-            select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == acct_asset, Account.tenant_id == tenant_id).limit(1)
-        ).scalar_one_or_none()
-        if fee_pool_row is None:
+        fee_pool_id = _resolve_fee_pool_id(session, acct_asset, tenant_id)
+        if fee_pool_id is None:
             raise LedgerError("FEE_POOL account not available for asset %s" % acct_asset.value)
-        fee_pool_id = fee_pool_row.id
-        accounts = _lock_accounts(session, [account_id, fee_pool_id], tenant_id)
+        accounts = _lock_accounts(session, [account_id, fee_pool_id])
         acct = accounts[account_id]
         fee_pool = accounts[fee_pool_id]
         if acct.balance < amount:
@@ -214,14 +224,11 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
             raise LedgerError("swap accounts must share the same asset")
         fee_pool_id = None
         if fee_amount and fee_amount > 0:
-            fp = session.execute(
-                select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == src_asset, Account.tenant_id == tenant_id).limit(1)
-            ).scalar_one_or_none()
-            if fp is None:
+            fee_pool_id = _resolve_fee_pool_id(session, src_asset, tenant_id)
+            if fee_pool_id is None:
                 raise LedgerError("FEE_POOL account not available")
-            fee_pool_id = fp.id
         id_list = [from_account_id, to_account_id] + ([fee_pool_id] if fee_pool_id else [])
-        accounts = _lock_accounts(session, id_list, tenant_id)
+        accounts = _lock_accounts(session, id_list)
         src = accounts[from_account_id]
         dst = accounts[to_account_id]
         fee_pool = accounts.get(fee_pool_id)

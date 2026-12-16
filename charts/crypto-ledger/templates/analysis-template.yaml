@@ -18,7 +18,7 @@ spec:
       provider:
         prometheus:
           address: http://crypto-ledger-prometheus:9090
-          query: sum(rate(http_requests_total{job="crypto-ledger-api",status=~"5.."}[${interval}])) / clamp_min(sum(rate(http_requests_total{job="crypto-ledger-api"}[${interval}])), 0.0001)
+          query: sum(rate(api_requests_total{job="crypto-ledger-api",status=~"5.."}[${interval}])) / clamp_min(sum(rate(api_requests_total{job="crypto-ledger-api"}[${interval}])), 0.0001)
     - name: p99-latency
       interval: 30s
       count: 5
@@ -26,4 +26,4 @@ spec:
       provider:
         prometheus:
           address: http://crypto-ledger-prometheus:9090
-          query: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job="crypto-ledger-api"}[${interval}])) by (le))
+          query: histogram_quantile(0.99, sum(rate(api_request_duration_seconds_bucket{job="crypto-ledger-api"}[${interval}])) by (le))
