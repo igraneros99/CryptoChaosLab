@@ -6,7 +6,7 @@
   `Gate: helm lint charts/crypto-ledger`
 - [x] **V6-T3** — Off-chain ↔ on-chain settlement & reconciliation loop in `app/worker.py` + `/v1/reconcile/onchain` in `app/main.py`.
   `Gate: python -m pytest tests/test_reconcile.py -q`
-- [ ] **V6-T4** — Chain reorg (`evm_snapshot`/`evm_revert`) + RPC fault chaos drill & pytest-bdd feature (`tests/bdd/features/onchain_reorg.feature`).
+- [x] **V6-T4** — Chain reorg (`evm_snapshot`/`evm_revert`) + RPC fault chaos drill & pytest-bdd feature (`tests/bdd/features/onchain_reorg.feature`).
   `Gate: python -m pytest tests/bdd/features/onchain_reorg.feature -q`
 - [ ] **V6-T5** — Full gates (`make test-all && make test-fuzz && ruff check . && helm lint charts/crypto-ledger`), `.github/workflows/ci.yml` sync, `README.md`/`ARCHITECTURE_GUIDE.md` update.
   `Gate: make test-all`

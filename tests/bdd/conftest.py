@@ -42,3 +42,39 @@ def tok(sub, secret=SECRET, tenant_id="default"):
 
     import jwt
     return jwt.encode({"sub": sub, "tenant_id": tenant_id}, secret, algorithm="HS256")
+
+# Collect .feature files by importing the steps module that binds them
+import sys as _sys
+from pathlib import Path as _Path
+
+import pytest as _pytest
+from _pytest.nodes import Collector as _NodeCollector
+
+_steps_dir = _Path(__file__).resolve().parent / "steps"
+
+
+class FeatureModule(_NodeCollector):
+    """Collector for a .feature file; yields the steps-module's tests."""
+
+    def __init__(self, parent, path):
+        super().__init__(name=path.name, parent=parent, path=path)
+
+    @classmethod
+    def from_parent(cls, parent, path):
+        return super().from_parent(parent=parent, path=path)
+
+    def collect(self):
+        for p in sorted(_steps_dir.glob("*_steps.py")):
+            if self.path.name in p.read_text():
+                yield _pytest.Module.from_parent(self, path=p)
+                return
+        return []
+
+
+def pytest_collect_file(file_path, parent):
+    if file_path.suffix != ".feature":
+        return None
+    if not parent.session.isinitpath(file_path):
+        return None
+    return FeatureModule.from_parent(parent, path=file_path)
+
