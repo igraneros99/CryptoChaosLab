@@ -51,17 +51,24 @@ def _jwt_secret():
     return "dev-only-secret-change-me-0123456789abcdef0123456789"
 
 
-def get_current_user(authorization: str | None = Header(None)):
+def get_current_payload(authorization: str | None = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "missing bearer token")
     try:
         payload = jwt.decode(authorization[len("Bearer "):], _jwt_secret(), algorithms=[JWT_ALGORITHM])
-        sub = payload.get("sub")
-        if not sub:
+        if not payload.get("sub"):
             raise HTTPException(401, "invalid token: missing sub")
-        return sub
+        return payload
     except jwt.PyJWTError:
         raise HTTPException(401, "invalid token")
+
+
+def get_current_user(authorization: str | None = Header(None)):
+    return get_current_payload(authorization)["sub"]
+
+
+def get_current_tenant(authorization: str | None = Header(None)):
+    return get_current_payload(authorization).get("tenant_id", "default")
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field

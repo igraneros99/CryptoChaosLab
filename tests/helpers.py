@@ -16,8 +16,8 @@ def stack_up() -> bool:
         return False
 
 
-def make_jwt(sub, secret=None, exp_offset=None):
-    payload = {"sub": sub}
+def make_jwt(sub, secret=None, exp_offset=None, tenant_id="default"):
+    payload = {"sub": sub, "tenant_id": tenant_id}
     if exp_offset is not None:
         payload["exp"] = int(time.time()) + exp_offset
     return jwt.encode(payload, secret or DEFAULT_SECRET, algorithm="HS256")
