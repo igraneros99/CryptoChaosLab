@@ -65,3 +65,17 @@ tempo:
   enabled: true
   image: grafana/tempo:latest
   port: 4318
+
+rollout:
+  strategy: canary  # canary | bluegreen
+  canary:
+    initialWeight: 20
+    analysis: true
+    steps:
+      - { weight: 50, duration: "5m" }
+      - { weight: 80, duration: "5m" }
+      - { weight: 100, duration: "2m" }
+  bluegreen:
+    autoPromotionEnabled: false
+    analysisInterval: "2m"
+    analysisDuration: "10m"

@@ -16,9 +16,31 @@ spec:
   selector:
     app.kubernetes.io/name: crypto-ledger
     app.kubernetes.io/component: api
+{{- if eq .Values.rollout.strategy "bluegreen" }}
 ---
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  name: crypto-ledger-api-preview
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      nodePort: 30081
+  selector:
+    app.kubernetes.io/name: crypto-ledger
+    app.kubernetes.io/component: api
+    argoproj.io/slot: preview
+{{- end }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
 metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "1"
@@ -28,6 +50,36 @@ metadata:
     app.kubernetes.io/component: api
 spec:
   replicas: {{ .Values.replicaCount.api }}
+  strategy:
+    {{- if eq .Values.rollout.strategy "bluegreen" }}
+    blueGreen:
+      activeService: crypto-ledger-api
+      previewService: crypto-ledger-api-preview
+      autoPromotionEnabled: {{ .Values.rollout.bluegreen.autoPromotionEnabled | default false }}
+      prePromotionAnalysis:
+        templates:
+          - templateName: crypto-ledger-api-analysis
+        args:
+          - name: interval
+            value: "{{ .Values.rollout.bluegreen.analysisInterval }}"
+        {{- if .Values.rollout.bluegreen.analysisDuration }}
+        duration: {{ .Values.rollout.bluegreen.analysisDuration }}
+        {{- end }}
+    {{- else }}
+    canary:
+      steps:
+        - setWeight: {{ .Values.rollout.canary.initialWeight }}
+        {{- range .Values.rollout.canary.steps }}
+        - pause: { duration: {{ .duration }} }
+        - setWeight: {{ .weight }}
+        {{- end }}
+      {{- if .Values.rollout.canary.analysis }}
+      analysis:
+        templates:
+          - templateName: crypto-ledger-api-analysis
+        args: []
+      {{- end }}
+    {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: crypto-ledger
