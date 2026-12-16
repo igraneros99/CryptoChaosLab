@@ -1,5 +1,7 @@
 SHELL := /bin/bash
 
+PYTEST := $(shell [ -x .venv/bin/pytest ] && echo .venv/bin/pytest || echo pytest)
+
 # ---- GitOps Phase 3.1 ----
 
 gitops-drill:
@@ -56,15 +58,19 @@ k8s-health:
 
 test-all:
 	mkdir -p chaos/out allure-results
-	UI_BASE_URL=http://127.0.0.1:8088 API_BASE_URL=http://127.0.0.1:8088 PYTHONPATH=. .venv/bin/pytest tests/ -q --tb=short --junitxml=chaos/out/pytest-junit.xml --alluredir=allure-results
+	UI_BASE_URL=http://127.0.0.1:8088 API_BASE_URL=http://127.0.0.1:8088 PYTHONPATH=. $(PYTEST) tests/ -q --tb=short --junitxml=chaos/out/pytest-junit.xml --alluredir=allure-results
 	PYTHONPATH=. .venv/bin/python scripts/write_pytest_summary.py
 	@bash scripts/allure_sync.sh
 
-.PHONY: test-all
+.PHONY: test-all test-fuzz
+
+test-fuzz:
+	PYTHONPATH=. $(PYTEST) tests/fuzz/ -q --tb=short
+
 
 bdd-all:
 	mkdir -p allure-results
-	UI_BASE_URL=http://127.0.0.1:8088 API_BASE_URL=http://127.0.0.1:8088 PYTHONPATH=. .venv/bin/pytest tests/ -q --alluredir=allure-results
+	UI_BASE_URL=http://127.0.0.1:8088 API_BASE_URL=http://127.0.0.1:8088 PYTHONPATH=. $(PYTEST) tests/ -q --alluredir=allure-results
 	@if ! curl -sf -m 2 "http://127.0.0.1:5050/allure-docker-service/version" >/dev/null 2>&1; then $(MAKE) k8s-forward >/dev/null; fi
 	@bash scripts/allure_sync.sh
 

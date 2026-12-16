@@ -21,6 +21,11 @@ refresh_sync() {
 
 # ---- 1. Self-heal proof ----
 note "1. Self-heal proof (scale api to 0 -> ArgoCD restores)"
+for i in $(seq 1 30); do
+  $K get deploy crypto-ledger-api >/dev/null 2>&1 && break
+  echo "waiting for deploy crypto-ledger-api ($i)"; sleep 5
+done
+$K get deploy crypto-ledger-api >/dev/null 2>&1 || { echo "deploy crypto-ledger-api missing"; exit 1; }
 $K rollout status deploy/crypto-ledger-api --timeout=90s >/dev/null 2>&1 || true
 $K scale deploy/crypto-ledger-api --replicas=0 >/dev/null
 refresh_sync

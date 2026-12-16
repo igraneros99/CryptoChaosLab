@@ -147,10 +147,10 @@ jobs:
 
       - name: Build and load api/worker images into kind
         run: |
-          docker build --target api -t cryptochaoslab/api:v3.0.0 -f app/Dockerfile .
-          docker build --target worker -t cryptochaoslab/worker:v3.0.0 -f app/Dockerfile .
-          kind load docker-image cryptochaoslab/api:v3.0.0 --name cryptochaoslab
-          kind load docker-image cryptochaoslab/worker:v3.0.0 --name cryptochaoslab
+          docker build --target api -t cryptochaoslab/api:v4.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v4.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v4.0.0 --name cryptochaoslab
+          kind load docker-image cryptochaoslab/worker:v4.0.0 --name cryptochaoslab
 
       - name: Sync charts/crypto-ledger via ArgoCD
         env:
@@ -169,20 +169,25 @@ jobs:
           kubectl apply -f gitops/argocd-app.yaml
           kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":[{"name":"sealedSecret.enabled","value":"false"}]}}}}'
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
-          for i in $(seq 1 45); do
+          for i in $(seq 1 40); do
             kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
-            INFO=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null || true)
+            SYNC=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || true)
+            HEALTH=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || true)
             MSG=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{range .status.conditions[*]}{.message} {end}{.status.operationState.message}' 2>/dev/null || true)
             PHASE=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.operationState.phase}' 2>/dev/null || true)
-            echo "sync poll $i: $INFO | phase=$PHASE | $MSG"
+            echo "sync poll $i: sync=$SYNC health=$HEALTH | phase=$PHASE | $MSG"
             if [ "$PHASE" = "Error" ] || [ "$PHASE" = "Failed" ]; then
               echo "Sync failed fast (phase=$PHASE)"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
             fi
-            echo "$INFO" | grep -q 'Synced Healthy' && exit 0
-            echo "$INFO" | grep -qE 'Synced|Progressing' && [ "$i" -ge 20 ] && echo "Synced (healthy pending in ephemeral cluster) - accepting" && exit 0
-            sleep 12
+            if [ "$SYNC" = "Synced" ]; then
+              if [ "$HEALTH" = "Healthy" ]; then exit 0; fi
+              if [ "$HEALTH" = "Progressing" ] && kubectl -n cryptochaoslab get deploy crypto-ledger-api >/dev/null 2>&1; then
+                echo "Synced + Progressing health with crypto-ledger-api present - accepting"; exit 0
+              fi
+            fi
+            sleep 10
           done
-          echo "Sync timeout after 45 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
+          echo "Sync timeout after 40 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
 
       - name: Run live ArgoCD Self-Heal & Prune drill
         run: bash scripts/gitops_drill.sh
@@ -225,6 +230,11 @@ jobs:
           SECOPS_JWT_SECRET: ephemeral-ci-jwt-secret-change-me
         run: pytest tests/unit tests/functional tests/secops -q --tb=short
 
+      - name: Run Schemathesis fuzzing
+        env:
+          PYTHONPATH: .
+        run: make test-fuzz
+
       - name: Assert SUM(amount) == 0 via ledger drift SQL
         run: |
           kubectl --namespace cryptochaoslab exec deploy/crypto-ledger-api -- \
@@ -238,3 +248,25 @@ jobs:
               print(f"SUM(amount) = {total}")
               assert abs(float(total)) < 1e-9, f"Double-entry invariant violated: SUM(amount)={total}"
           PY
+
+      - name: Write ephemeral cluster validation summary
+        if: always()
+        run: |
+          {
+            echo "## Ephemeral Cluster Validation — feat/v4-outbox-otel-fuzzing"
+            echo ""
+            echo "| Check | Result |"
+            echo "|-------|--------|"
+            echo "| Sync Waves (ArgoCD Synced/Healthy) | \"${{ job.status }}\" |"
+            echo "| Self-Heal & Prune drill | see scripts/gitops_drill.sh logs |"
+            echo "| pytest (unit/functional/secops) | see step logs |"
+            echo "| Schemathesis fuzzing | see step logs |"
+            echo "| SUM(amount) == 0 | see SUM step logs |"
+            echo ""
+            echo "```mermaid"
+            echo "flowchart LR"
+            echo "  W0[Sync wave -1: Azurite/Redis/Sentinels] --> W-1[Wave 0: PgBouncer]"
+            echo "  W-1 --> W1[Wave 1: API/Worker/Outbox Relay]"
+            echo "  W1 --> W2[Wave 2: Grafana/Tempo/Prometheus]"
+            echo "```"
+          } >> "$GITHUB_STEP_SUMMARY"

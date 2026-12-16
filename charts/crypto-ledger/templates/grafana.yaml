@@ -7,6 +7,16 @@ metadata:
   labels:
     {{- include "crypto-ledger.labels" . | nindent 4 }}
 data:
+  tempo.yml: |
+    apiVersion: 1
+
+    datasources:
+      - name: Tempo
+        type: grafana-tempo-datasource
+        uid: tempo
+        access: proxy
+        url: http://crypto-ledger-tempo:3200
+        editable: true
   prometheus.yml: |
     apiVersion: 1
 
@@ -159,6 +169,9 @@ spec:
             - name: provisioning
               mountPath: /etc/grafana/provisioning/dashboards/crypto-chaos-overview.json
               subPath: crypto-chaos-overview.json
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/datasources/tempo.yml
+              subPath: tempo.yml
           readinessProbe:
             httpGet:
               path: /api/health

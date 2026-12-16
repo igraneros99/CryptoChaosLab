@@ -57,6 +57,29 @@ for ((i=1; i<=MAX_ITERATIONS; i++)); do
     timeout 60 opencode run --agent context-keeper \
       "Compress .ai/STATE.md based on the completed task '$NEXT_TASK' and .ai/TASKS.md. Do NOT spawn subagents." >/dev/null 2>&1 || true
     git add -A && git commit -m "feat: complete task $i" >/dev/null 2>&1 || true
+    # Conditional image-refresh hook: roll out app/chart changes before next task
+    CHANGED_FILES=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null || true)
+    if echo "$CHANGED_FILES" | grep -qE '^app/'; then
+      echo "=== Hook: app/ changed — building & loading images ==="
+      make k8s-build-load >/dev/null 2>&1 || echo "hook: make k8s-build-load failed"
+      kubectl --context kind-cryptochaoslab -n cryptochaoslab rollout restart deploy/crypto-ledger-api deploy/crypto-ledger-worker 2>/dev/null || true
+      kubectl --context kind-cryptochaoslab -n cryptochaoslab rollout status deploy/crypto-ledger-api --timeout=120s 2>/dev/null || true
+      kubectl --context kind-cryptochaoslab -n cryptochaoslab rollout status deploy/crypto-ledger-worker --timeout=120s 2>/dev/null || true
+      if ! ss -tlnH 2>/dev/null | awk '{print $4}' | grep -Eq ":8088([^0-9]|$)"; then
+        setsid kubectl --context kind-cryptochaoslab -n cryptochaoslab port-forward svc/crypto-ledger-api 8088:8000 </dev/null >/tmp/pf-8088.log 2>&1 &
+        for _ in $(seq 1 30); do ss -tlnH 2>/dev/null | awk '{print $4}' | grep -Eq ":8088([^0-9]|$)" && break; sleep 1; done
+      fi
+    fi
+    if echo "$CHANGED_FILES" | grep -qE '^charts/'; then
+      echo "=== Hook: charts/ changed — hard-refreshing ArgoCD ==="
+      kubectl --context kind-cryptochaoslab -n argocd annotate app crypto-ledger argocd.argoproj.io/refresh=hard --overwrite 2>/dev/null || true
+      DEADLINE=$(( $(date +%s) + 60 ))
+      while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+        kubectl --context kind-cryptochaoslab -n cryptochaoslab rollout status deploy/crypto-ledger-api --timeout=5s >/dev/null 2>&1 && \
+        kubectl --context kind-cryptochaoslab -n cryptochaoslab rollout status deploy/crypto-ledger-worker --timeout=5s >/dev/null 2>&1 && break
+        sleep 5
+      done
+    fi
     echo "- [PASS] (${ELAPSED}s) $NEXT_TASK" >> "$REPORT_FILE"
   else
     echo "- [FAIL/TIMEOUT code=${EXIT_CODE:-124}] (${ELAPSED}s) $NEXT_TASK — Reverting uncommitted changes." >> "$REPORT_FILE"

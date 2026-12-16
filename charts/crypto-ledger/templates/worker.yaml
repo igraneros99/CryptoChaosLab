@@ -50,6 +50,10 @@ spec:
                   key: azure-storage-account-key
             - name: AZURE_STORAGE_CONTAINER
               value: {{ .Values.app.azureStorageContainer | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: "crypto-ledger-worker"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://crypto-ledger-tempo:4318/v1/traces"
           livenessProbe:
             exec:
               command: ["sh", "-c", "test -n \"$(find /tmp/worker.alive -mmin -2 2>/dev/null)\""]

@@ -1,12 +1,16 @@
 import json
 import os
+import threading
 import time
 from decimal import Decimal
 
 from redis.sentinel import Sentinel
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
 
+from app import relay
 from app.storage import upload_snapshot
+from app.tracing import extract_context, init_tracing, tracer
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 _sentinel = None
@@ -14,7 +18,38 @@ _sentinel = None
 QUEUE = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")
 ALIVE_FILE = os.getenv("WORKER_ALIVE_FILE", "/tmp/worker.alive")
 
+init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-worker"))
+
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+OutboxSession = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+_relay_stop = threading.Event()
+
+
+def _relay_loop(stop_event):
+    poll = float(os.getenv("OUTBOX_POLL_INTERVAL", "2.0"))
+    limit = int(os.getenv("OUTBOX_RELAY_LIMIT", "10"))
+    while not stop_event.is_set():
+        try:
+            client = _resolve_master()
+            session = OutboxSession()
+            try:
+                relay.relay_once(session, limit=limit, redis_client=client, do_azurite=True)
+            finally:
+                session.close()
+        except Exception as e:
+            print(f"[worker] outbox relay error: {e}")
+        stop_event.wait(poll)
+
+
+def _handle_signal(signum, frame):
+    print(f"[worker] received signal {signum}; shutting down outbox relay")
+    _relay_stop.set()
+
+
+import signal
+
+signal.signal(signal.SIGTERM, _handle_signal)
+signal.signal(signal.SIGINT, _handle_signal)
 
 
 def _resolve_master():
@@ -37,6 +72,13 @@ audit_verified_total = 0
 
 
 def process(job):
+    global audit_verified_total
+    tp = job.get("traceparent")
+    with tracer("crypto-ledger-worker").start_as_current_span("worker.process", context=extract_context(tp)):
+        return _process_inner(job)
+
+
+def _process_inner(job):
     global audit_verified_total
     tx_id = job.get("tx_id")
     with engine.begin() as conn:
@@ -71,6 +113,11 @@ def process(job):
 
 
 def archive_batch(tx_id, result):
+    with tracer("crypto-ledger-worker").start_as_current_span("worker.archive_batch"):
+        return _archive_inner(tx_id, result)
+
+
+def _archive_inner(tx_id, result):
     try:
         if isinstance(tx_id, str):
             tx_id = tx_id.replace("-", "")
@@ -96,6 +143,17 @@ def archive_batch(tx_id, result):
 
 
 def run():
+    _relay_stop.clear()
+    relay_thread = threading.Thread(target=_relay_loop, args=(_relay_stop,), daemon=True, name="outbox-relay")
+    relay_thread.start()
+    try:
+        _run_main_loop()
+    finally:
+        _relay_stop.set()
+        relay_thread.join(timeout=10)
+
+
+def _run_main_loop():
     while True:
         try:
             touch_alive()
