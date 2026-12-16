@@ -16,9 +16,10 @@ def init_tracing(service_name: str | None = None):
     if _provider is not None:
         return _provider
     name = service_name or os.getenv("OTEL_SERVICE_NAME", "crypto-ledger")
-    endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://crypto-ledger-tempo:4318/v1/traces")
     provider = TracerProvider()
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
+    endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+    if endpoint:
+        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
     trace.set_tracer_provider(provider)
     _provider = provider
     return provider
