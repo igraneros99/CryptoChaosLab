@@ -147,10 +147,10 @@ jobs:
 
       - name: Build and load api/worker images into kind
         run: |
-          docker build --target api -t cryptochaoslab/api:v3.0.0 -f app/Dockerfile .
-          docker build --target worker -t cryptochaoslab/worker:v3.0.0 -f app/Dockerfile .
-          kind load docker-image cryptochaoslab/api:v3.0.0 --name cryptochaoslab
-          kind load docker-image cryptochaoslab/worker:v3.0.0 --name cryptochaoslab
+          docker build --target api -t cryptochaoslab/api:v4.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v4.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v4.0.0 --name cryptochaoslab
+          kind load docker-image cryptochaoslab/worker:v4.0.0 --name cryptochaoslab
 
       - name: Sync charts/crypto-ledger via ArgoCD
         env:
