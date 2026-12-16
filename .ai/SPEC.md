@@ -1,21 +1,18 @@
-# CryptoChaosLab v5.0.0 — Progressive Delivery, Multi-Tenancy & Redis Lua Rate Limiting
+# CryptoChaosLab — v6.0.0 SPEC: On-Chain Settlement & Reorg
 
-## 1. Multi-Tenancy (`app/models.py`, `app/ledger.py`, `app/main.py`, `app/main.py` JWT)
-- Add `tenant_id` (String/UUID, indexed, default `"default"`) to `Account`, `Transaction`, `LedgerEntry`, `OutboxEvent`.
-- Every query/filter scoped by `tenant_id` (BOLA-safe); JWT claims include `tenant_id`; default to `"default"` when omitted so v1–v4 tests remain 100% compatible.
-- Alembic migration for new `tenant_id` columns + indexes.
+## Goal
+Settle custody withdrawals on a local EVM node inside K8s, reconcile on-chain vault balance against off-chain ledger, and prove reorg/RPC-fault resilience.
 
-## 2. Distributed Redis Lua Rate Limiter (`app/ratelimit.py`, `app/main.py`)
-- Atomic Lua script (token bucket / fixed window) executed via Redis `EVAL` — no race conditions across replicas.
-- Response headers `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
-- HTTP `429 Too Many Requests` with `Retry-After` when limit exceeded.
-- Tenant-scoped rate limits.
+## Pillars
+1. **Local EVM node** — `charts/crypto-ledger/templates/evm.yaml`: `ghcr.io/foundry-rs/foundry:latest` running `anvil --host 0.0.0.0 --port 8545 --block-time 1`, sync-wave `"-1"`, ClusterIP Service `crypto-ledger-evm:8545`, gated by `.Values.evm.enabled`.
+2. **Solidity vault** — `contracts/LedgerVault.sol` (deposit/withdraw/settlement events + nonce/idempotency tracking), compiled via `web3`/`py-solc-x` or precompiled ABI+bytecode so CI needs zero Foundry download inside Python containers.
+3. **Reconciliation watcher** — `app/onchain.py` + `app/worker.py` integration: settle flagged/on-chain withdrawals, track `tx_hash`, `block_number`, `confirmations`; reconcile on-chain vault balance vs off-chain `ledger_entries` (`onchain_drift == 0`). Endpoint `/v1/reconcile/onchain` in `app/main.py`.
+4. **Chaos & BDD** — `chaos/evm_reorg_drill.py` + `tests/bdd/features/onchain_reorg.feature` using Anvil JSON-RPC (`evm_snapshot`/`evm_revert`/`anvil_mine`): simulate 3-block reorg; watcher detects orphaned block, marks settlement for re-broadcast/re-confirmation, preserves `SUM(amount) == 0` and zero double-spend.
 
-## 3. Argo Rollouts + AnalysisTemplate (`charts/crypto-ledger/`)
-- Replace standard API `Deployment` for the API service with `argoproj.io/v1alpha1` `Rollout` (canary by default).
-- `AnalysisTemplate` queries Prometheus: error rate (5xx/total) and p99 latency; auto-rollback on threshold breach.
-- Configurable Blue/Green mode via `values.yaml` (`rollout.strategy: canary | bluegreen`).
-- Argo Rollouts controller installed in the cluster (system namespace) before Helm install.
+## Hard requirements
+- Double-entry: `SUM(entries.amount) == 0` throughout; DECIMAL(36,18) precision.
+- Strict JWT + BOLA; idempotency keys; owner-scoped queries.
+- Non-root containers; Secrets (no hardcoded creds); CPU/memory requests+limits; probes; PDB.
 
-## Invariants
-- `SUM(entries.amount) == 0`, `DECIMAL(36, 18)`, owner-scoped idempotency, UUID-ordered `SELECT ... FOR UPDATE`, JWT + BOLA, non-root containers.
+## Gates
+`make test-all && make test-fuzz && ruff check . && helm lint charts/crypto-ledger`
