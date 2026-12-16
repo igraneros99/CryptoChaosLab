@@ -1,6 +1,6 @@
 # v6.0.0 Tasks
 
-- [ ] **V6-T1** — `contracts/LedgerVault.sol` + deterministic Python EVM client/deployer (`app/onchain.py`) + unit tests (`tests/test_onchain.py`).
+- [x] **V6-T1** — `contracts/LedgerVault.sol` + deterministic Python EVM client/deployer (`app/onchain.py`) + unit tests (`tests/test_onchain.py`).
   `Gate: python -m pytest tests/test_onchain.py -q`
 - [ ] **V6-T2** — Helm chart EVM node (`charts/crypto-ledger/templates/evm.yaml`, `values.yaml`) + CI/live wiring.
   `Gate: helm lint charts/crypto-ledger`
