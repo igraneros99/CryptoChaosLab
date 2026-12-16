@@ -1,19 +1,19 @@
-# Night Shift Execution Report — Tue Dec 15 06:39:47 PM -03 2026
+# Night Shift Execution Report — Wed Dec 16 01:59:44 PM -03 2026
 
-- [PASS] (867s) - [ ] **V4-T1 (Transactional Outbox + Relay Worker):** Add `outbox_events` table to `app/models.py`/migration; write outbox row atomically in `app/ledger.py` inside the double-entry transaction; implement `app/relay.py` relay worker with `SELECT ... FOR UPDATE SKIP LOCKED`, idempotent Redis/Azurite dispatch, and exponential backoff; add unit + functional tests. Gate: `make test-all && ruff check .`
-- [PASS] (729s) - [ ] **V4-T2 (OpenTelemetry + Grafana Tempo):** Instrument `app/main.py` (FastAPI) and `app/worker.py` with OTel SDK, propagate `traceparent` across PgBouncer/Postgres -> Outbox -> Redis -> Worker -> Azurite, export OTLP to Grafana Tempo; add Tempo deployment to `charts/crypto-ledger` (sync-wave "2") and provision Tempo datasource in Grafana (`:3000`). Gate: `helm lint charts/crypto-ledger && ruff check .`
-- [PASS] (2099s) - [ ] **V4-T3 (Schemathesis Stateful Fuzzing):** Author `tests/fuzz/test_schemathesis_invariants.py` hitting `/openapi.json` endpoints; assert zero 5xx errors, zero negative balances, and `SUM(amount) == 0` after each run; add `make test-fuzz`. Gate: `make test-fuzz && ruff check .`
-- [PASS] (290s) - [ ] **V4-T4 (Outbox Chaos & BDD Verification):** Add `chaos/outbox_broker_partition.yaml` (Chaos Mesh `NetworkChaos` on Redis/Azurite); run experiment during active writes; add BDD test (`tests/bdd/`) proving zero lost/duplicate ledger events; verify `make test-all`. Gate: `helm lint charts/crypto-ledger && make test-all`
-- [PASS] (1023s) - [ ] **V4-T5 (Docs Hygiene & Quality Gate):** Run `@docs-hygiene` audit of `infra/`, `charts/`, `.github/`, `app/`; update `README.md` and `ARCHITECTURE_GUIDE.md` (v4.0.0 Outbox/Tempo/Fuzzing sections, Mermaid, Make targets); run full quality gate. Gate: `ruff check . && helm lint charts/crypto-ledger && make test-all && make test-fuzz`
+- [PASS] (347s) - [ ] **V5-T1 — Tenant models + migration:** Add `tenant_id` to `Account`, `Transaction`, `LedgerEntry`, `OutboxEvent` in `app/models.py`; Alembic migration; JWT claims carry `tenant_id` (default `"default"`).
+- [PASS] (759s) - [ ] **V5-T2 — Tenant-scoped queries + BOLA:** Filter all API queries by `tenant_id` in `app/ledger.py` and `app/main.py`; BOLA tests.
+- [PASS] (576s) - [ ] **V5-T3 — Redis Lua rate limiter:** `app/ratelimit.py` atomic Lua + `X-RateLimit-*` headers + HTTP 429 in `app/main.py`.
+- [PASS] (704s) - [ ] **V5-T4 — Argo Rollouts chart:** `argoproj.io/v1alpha1` `Rollout` + `AnalysisTemplate` (Prometheus error-rate & p99) in `charts/crypto-ledger/templates/`, `values.yaml` (canary default, bluegreen switch).
+- [PASS] (1326s) - [ ] **V5-T5 — BDD/fuzz verification + docs gate:** `make test-all && make test-fuzz`; README/ARCHITECTURE_GUIDE sync.
 
 ## Final Git Log
-fd4d24c feat: complete task 5
-c874339 feat: complete task 4
-2a30065 feat: complete task 3
-3ea7de8 feat: complete task 2
-d002183 feat: complete task 1
-f36a72b feat: conditional image-refresh hook in night shift
-b300665 chore(v4.0.0): archive v3 context, author v4.0.0 SPEC/TASKS and STATE kickoff
-8ab7686 fix(gitops-drill): wait for api rollout before scale; accept Synced Progressing with 2 ready replicas
-c8f9368 Merge branch 'chore/v3-cleanup-and-gitops-drill' into main (v3.1.0)
-8b91511 chore(gitops-drill): hard-refresh patch + fast prune, wire into CI
+019db14 feat: complete task 5
+da824c8 feat: complete task 4
+db33b5c feat: complete task 3
+473ec87 feat: complete task 2
+acfd1fb feat: complete task 1
+0ac9f09 fix(grafana): use native 'tempo' datasource type and prep v5 tasks
+7fab99f chore: v5.0.0 kickoff — archive v4.0.0, add ROADMAP, SPEC, TASKS, STATE
+1d0210b Merge branch 'feat/v4-outbox-otel-fuzzing' into main (v4.0.0)
+b1089eb test: exclude infinite SSE feed endpoint from Schemathesis fuzzing
+369e967 fix: shorten kubectl timeout and 30s feed cache in Mission Control feed

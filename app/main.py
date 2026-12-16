@@ -51,18 +51,25 @@ def _jwt_secret():
     return "dev-only-secret-change-me-0123456789abcdef0123456789"
 
 
-def get_current_user(authorization: str | None = Header(None)):
+def get_current_payload(authorization: str | None = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "missing bearer token")
     try:
         payload = jwt.decode(authorization[len("Bearer "):], _jwt_secret(), algorithms=[JWT_ALGORITHM])
-        sub = payload.get("sub")
-        if not sub:
+        if not payload.get("sub"):
             raise HTTPException(401, "invalid token: missing sub")
-        return sub
+        return payload
     except jwt.PyJWTError:
         raise HTTPException(401, "invalid token")
-from fastapi.responses import Response
+
+
+def get_current_user(authorization: str | None = Header(None)):
+    return get_current_payload(authorization)["sub"]
+
+
+def get_current_tenant(authorization: str | None = Header(None)):
+    return get_current_payload(authorization).get("tenant_id", "default")
+from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
@@ -132,6 +139,41 @@ async def trace_requests(request, call_next):
     ctx = extract_context(request.headers.get("traceparent"))
     with tracer("crypto-ledger-api").start_as_current_span(f"HTTP {request.method} {request.url.path}", context=ctx):
         return await call_next(request)
+
+
+from app.ratelimit import RateLimiter as _RateLimiter
+
+_rate_limiter = _RateLimiter()
+
+@app.middleware("http")
+async def rate_limit(request, call_next):
+    path = request.url.path
+    if path.startswith("/health") or path == "/metrics":
+        return await call_next(request)
+    tenant = "default"
+    try:
+        auth = request.headers.get("authorization")
+        if auth and auth.startswith("Bearer "):
+            payload = jwt.decode(auth[len("Bearer "):], _jwt_secret(), algorithms=[JWT_ALGORITHM])
+            tenant = payload.get("tenant_id", "default")
+    except Exception:
+        pass
+    try:
+        result = _rate_limiter.check(tenant)
+    except redis.RedisError:
+        return await call_next(request)
+    headers = {
+        "X-RateLimit-Limit": str(result["limit"]),
+        "X-RateLimit-Remaining": str(result["remaining"]),
+        "X-RateLimit-Reset": str(result["reset"]),
+    }
+    if not result["allowed"]:
+        headers["Retry-After"] = str(result["retry_after"])
+        return JSONResponse(status_code=429, content={"detail": "rate limit exceeded"}, headers=headers)
+    response = await call_next(request)
+    for k, v in headers.items():
+        response.headers[k] = v
+    return response
 
 
 @app.middleware("http")
@@ -213,13 +255,14 @@ def metrics():
 
 
 @app.post("/v1/accounts", status_code=201)
-def create_account(payload: AccountIn, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user)):
+def create_account(payload: AccountIn, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
+                   tenant_id: str = Depends(get_current_tenant)):
     if payload.owner_id != owner_id:
         raise HTTPException(403, "owner_id mismatch with token")
     try:
         asset = payload.asset.upper()
         acct = Account(owner_id=payload.owner_id, asset=asset, account_type=payload.account_type.upper(),
-                       balance=Decimal(payload.balance), version=0)
+                       balance=Decimal(payload.balance), version=0, tenant_id=tenant_id)
         db.add(acct)
         db.commit()
         db.refresh(acct)
@@ -237,10 +280,13 @@ def create_transaction(
     idempotency_key: str = Header(alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     owner_id: str = Depends(get_current_user),
+    tenant_id: str = Depends(get_current_tenant),
 ):
     tx_type = payload.tx_type.upper()
-    scoped_key = f"{owner_id}:{idempotency_key}"
+    scoped_key = f"{tenant_id}:{owner_id}:{idempotency_key}"
     acct = db.get(Account, payload.account_id)
+    if acct and acct.tenant_id != tenant_id:
+        raise HTTPException(404, "account not found")
     if not acct:
         raise HTTPException(404, "account not found")
     if acct.owner_id != owner_id:
@@ -249,21 +295,23 @@ def create_transaction(
         if not payload.to_account_id:
             raise HTTPException(400, "to_account_id required for SWAP")
         to_acct = db.get(Account, payload.to_account_id)
+        if to_acct and to_acct.tenant_id != tenant_id:
+            to_acct = None
         if not to_acct:
             raise HTTPException(404, "to_account not found")
         if to_acct.owner_id != owner_id:
             raise HTTPException(403, "forbidden")
     try:
         if tx_type == "DEPOSIT":
-            txn = ledger.deposit(db, scoped_key, payload.account_id, payload.amount)
+            txn = ledger.deposit(db, scoped_key, payload.account_id, payload.amount, owner_id, tenant_id)
         elif tx_type == "WITHDRAWAL":
-            txn = ledger.withdraw(db, scoped_key, payload.account_id, payload.amount)
+            txn = ledger.withdraw(db, scoped_key, payload.account_id, payload.amount, tenant_id)
         elif tx_type == "SWAP":
             if not payload.to_account_id:
                 raise ledger.LedgerError("to_account_id required for SWAP")
             txn = ledger.swap(
                 db, scoped_key, payload.account_id, payload.to_account_id,
-                payload.amount, payload.fee_amount,
+                payload.amount, payload.fee_amount, tenant_id,
             )
         else:
             raise ledger.LedgerError(f"unknown tx_type {tx_type}")
@@ -289,9 +337,10 @@ def create_transaction(
 
 
 @app.get("/v1/accounts/{account_id}")
-def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user)):
+def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
+                tenant_id: str = Depends(get_current_tenant)):
     acct = db.get(Account, account_id)
-    if not acct:
+    if not acct or acct.tenant_id != tenant_id:
         raise HTTPException(404, "account not found")
     if acct.owner_id != owner_id:
         raise HTTPException(403, "forbidden")
@@ -299,9 +348,10 @@ def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: 
 
 
 @app.get("/v1/transactions/{tx_id}")
-def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user)):
+def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
+                    tenant_id: str = Depends(get_current_tenant)):
     txn = db.get(JournalTransaction, tx_id)
-    if not txn:
+    if not txn or txn.tenant_id != tenant_id:
         raise HTTPException(404, "transaction not found")
     owners = {e.account.owner_id for e in txn.entries if e.account and e.account.account_type.value != "FEE_POOL"}
     if not owners or owner_id not in owners:

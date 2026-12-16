@@ -35,11 +35,12 @@ class InvariantViolation(LedgerError):
     pass
 
 
-def _lock_accounts(session: Session, account_ids):
+def _lock_accounts(session: Session, account_ids, tenant_id: str | None = None):
     ids = sorted(set(account_ids), key=lambda i: uuid.UUID(str(i)))
-    rows = session.execute(
-        select(Account).where(Account.id.in_(ids)).with_for_update().order_by(Account.id)
-    ).scalars().all()
+    stmt = select(Account).where(Account.id.in_(ids))
+    if tenant_id is not None:
+        stmt = stmt.where(Account.tenant_id == tenant_id)
+    rows = session.execute(stmt.with_for_update().order_by(Account.id)).scalars().all()
     for row in rows:
         session.refresh(row)
     by_id = {a.id: a for a in rows}
@@ -68,6 +69,7 @@ def _enqueue_outbox(session, txn):
     }
     session.add(OutboxEvent(
         aggregate_id=txn.id,
+        tenant_id=txn.tenant_id,
         event_type=f"ledger.{txn.tx_type.value.lower()}",
         payload=payload,
         created_at=utcnow(),
@@ -78,45 +80,61 @@ def _record_postings(session, txn, postings: list[tuple[Account, Decimal]]):
     for account, amount in postings:
         account.balance = account.balance + amount
         account.version = (account.version or 0) + 1
-        session.add(LedgerEntry(tx_id=txn.id, account_id=account.id, amount=amount))
+        session.add(LedgerEntry(tx_id=txn.id, account_id=account.id, amount=amount, tenant_id=txn.tenant_id))
     session.flush()
     _assert_settled_balance(session, txn)
 
 
-def _find_existing(session, idempotency_key):
+def _resolve_fee_pool_id(session, asset, tenant_id):
+    row = session.execute(
+        select(Account.id).where(
+            Account.account_type == AccountType.FEE_POOL,
+            Account.asset == asset,
+            Account.tenant_id == tenant_id,
+        ).limit(1)
+    ).scalar_one_or_none()
+    if row is not None:
+        return row
     return session.execute(
-        select(JournalTransaction).where(JournalTransaction.idempotency_key == idempotency_key)
+        select(Account.id).where(
+            Account.account_type == AccountType.FEE_POOL,
+            Account.asset == asset,
+            Account.tenant_id == "default",
+        ).limit(1)
     ).scalar_one_or_none()
 
 
-def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id: str | None = None):
-    with _LEDGER_LOCK:
-        return _deposit_locked(session, idempotency_key, account_id, amount, owner_id)
+def _find_existing(session, idempotency_key, tenant_id: str | None = None):
+    stmt = select(JournalTransaction).where(JournalTransaction.idempotency_key == idempotency_key)
+    if tenant_id is not None:
+        stmt = stmt.where(JournalTransaction.tenant_id == tenant_id)
+    return session.execute(stmt).scalar_one_or_none()
 
-def _deposit_locked(session, idempotency_key: str, account_id, amount: Decimal, owner_id: str | None = None):
+
+def deposit(session, idempotency_key: str, account_id, amount: Decimal, owner_id: str | None = None, tenant_id: str = "default"):
+    with _LEDGER_LOCK:
+        return _deposit_locked(session, idempotency_key, account_id, amount, owner_id, tenant_id)
+
+def _deposit_locked(session, idempotency_key: str, account_id, amount: Decimal, owner_id: str | None = None, tenant_id: str = "default"):
     if amount <= 0:
         raise LedgerError("amount must be positive")
-    existing = _find_existing(session, idempotency_key)
+    existing = _find_existing(session, idempotency_key, tenant_id)
     if existing:
         return existing
     try:
         txn = JournalTransaction(
             id=uuid.uuid4(), idempotency_key=idempotency_key,
             tx_type=TxType.DEPOSIT, status=TxStatus.PENDING, created_at=utcnow(),
+            tenant_id=tenant_id,
         )
         session.add(txn)
         session.flush()
         acct_asset = session.execute(
-            select(Account.asset).where(Account.id == account_id)
+            select(Account.asset).where(Account.id == account_id, Account.tenant_id == tenant_id)
         ).scalar_one_or_none()
         if acct_asset is None:
             raise LedgerError(f"Account {account_id} not found")
-        fee_pool_id = session.execute(
-            select(Account.id).where(
-                Account.account_type == AccountType.FEE_POOL,
-                Account.asset == acct_asset,
-            ).limit(1)
-        ).scalar_one_or_none()
+        fee_pool_id = _resolve_fee_pool_id(session, acct_asset, tenant_id)
         if fee_pool_id is None:
             raise LedgerError("FEE_POOL account not available for asset %s" % acct_asset.value)
         accounts = _lock_accounts(session, [account_id, fee_pool_id])
@@ -132,7 +150,7 @@ def _deposit_locked(session, idempotency_key: str, account_id, amount: Decimal, 
         return txn
     except IntegrityError:
         session.rollback()
-        existing = _find_existing(session, idempotency_key)
+        existing = _find_existing(session, idempotency_key, tenant_id)
         if existing is not None:
             return existing
         raise
@@ -141,27 +159,24 @@ def _deposit_locked(session, idempotency_key: str, account_id, amount: Decimal, 
         raise
 
 
-def withdraw(session, idempotency_key: str, account_id, amount: Decimal):
+def withdraw(session, idempotency_key: str, account_id, amount: Decimal, tenant_id: str = "default"):
     with _LEDGER_LOCK:
-        return _withdraw_locked(session, idempotency_key, account_id, amount)
+        return _withdraw_locked(session, idempotency_key, account_id, amount, tenant_id)
 
-def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal):
+def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal, tenant_id: str = "default"):
     if amount <= 0:
         raise LedgerError("amount must be positive")
-    existing = _find_existing(session, idempotency_key)
+    existing = _find_existing(session, idempotency_key, tenant_id)
     if existing:
         return existing
     try:
         # Look up fee_pool without locking first, then lock everything in one pass.
-        acct_asset = session.execute(select(Account.asset).where(Account.id == account_id)).scalar_one_or_none()
+        acct_asset = session.execute(select(Account.asset).where(Account.id == account_id, Account.tenant_id == tenant_id)).scalar_one_or_none()
         if acct_asset is None:
             raise LedgerError(f"Account {account_id} not found")
-        fee_pool_row = session.execute(
-            select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == acct_asset).limit(1)
-        ).scalar_one_or_none()
-        if fee_pool_row is None:
+        fee_pool_id = _resolve_fee_pool_id(session, acct_asset, tenant_id)
+        if fee_pool_id is None:
             raise LedgerError("FEE_POOL account not available for asset %s" % acct_asset.value)
-        fee_pool_id = fee_pool_row.id
         accounts = _lock_accounts(session, [account_id, fee_pool_id])
         acct = accounts[account_id]
         fee_pool = accounts[fee_pool_id]
@@ -170,6 +185,7 @@ def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal)
         txn = JournalTransaction(
             id=uuid.uuid4(), idempotency_key=idempotency_key,
             tx_type=TxType.WITHDRAWAL, status=TxStatus.PENDING, created_at=utcnow(),
+            tenant_id=tenant_id,
         )
         session.add(txn)
         session.flush()
@@ -181,7 +197,7 @@ def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal)
         return txn
     except IntegrityError:
         session.rollback()
-        existing = _find_existing(session, idempotency_key)
+        existing = _find_existing(session, idempotency_key, tenant_id)
         if existing is not None:
             return existing
         raise
@@ -191,29 +207,26 @@ def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal)
 
 
 def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: Decimal,
-         fee_amount: Decimal | None = None):
+         fee_amount: Decimal | None = None, tenant_id: str = "default"):
     if amount <= 0:
         raise LedgerError("amount must be positive")
     if from_account_id == to_account_id:
         raise LedgerError("swap source and destination must differ")
-    existing = _find_existing(session, idempotency_key)
+    existing = _find_existing(session, idempotency_key, tenant_id)
     if existing:
         return existing
     try:
-        src_asset = session.execute(select(Account.asset).where(Account.id == from_account_id)).scalar_one_or_none()
-        dst_asset = session.execute(select(Account.asset).where(Account.id == to_account_id)).scalar_one_or_none()
+        src_asset = session.execute(select(Account.asset).where(Account.id == from_account_id, Account.tenant_id == tenant_id)).scalar_one_or_none()
+        dst_asset = session.execute(select(Account.asset).where(Account.id == to_account_id, Account.tenant_id == tenant_id)).scalar_one_or_none()
         if src_asset is None or dst_asset is None:
             raise LedgerError("swap accounts not found")
         if src_asset != dst_asset:
             raise LedgerError("swap accounts must share the same asset")
         fee_pool_id = None
         if fee_amount and fee_amount > 0:
-            fp = session.execute(
-                select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == src_asset).limit(1)
-            ).scalar_one_or_none()
-            if fp is None:
+            fee_pool_id = _resolve_fee_pool_id(session, src_asset, tenant_id)
+            if fee_pool_id is None:
                 raise LedgerError("FEE_POOL account not available")
-            fee_pool_id = fp.id
         id_list = [from_account_id, to_account_id] + ([fee_pool_id] if fee_pool_id else [])
         accounts = _lock_accounts(session, id_list)
         src = accounts[from_account_id]
@@ -224,6 +237,7 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
         txn = JournalTransaction(
             id=uuid.uuid4(), idempotency_key=idempotency_key,
             tx_type=TxType.SWAP, status=TxStatus.PENDING, created_at=utcnow(),
+            tenant_id=tenant_id,
         )
         session.add(txn)
         session.flush()
@@ -244,7 +258,7 @@ def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: 
         return txn
     except IntegrityError:
         session.rollback()
-        existing = _find_existing(session, idempotency_key)
+        existing = _find_existing(session, idempotency_key, tenant_id)
         if existing is not None:
             return existing
         raise

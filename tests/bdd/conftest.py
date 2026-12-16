@@ -38,7 +38,7 @@ def page(browser):
     ctx.close()
 
 
-def tok(sub, secret=SECRET):
+def tok(sub, secret=SECRET, tenant_id="default"):
 
     import jwt
-    return jwt.encode({"sub": sub}, secret, algorithm="HS256")
+    return jwt.encode({"sub": sub, "tenant_id": tenant_id}, secret, algorithm="HS256")

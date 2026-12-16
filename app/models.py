@@ -67,6 +67,7 @@ class Account(Base):
     account_type = Column(Enum(AccountType, native_enum=False), nullable=False)
     balance = Column(Numeric(36, 18), nullable=False, default=0)
     version = Column(Integer, nullable=False, default=0)
+    tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)
 
     entries = relationship("LedgerEntry", back_populates="account")
 
@@ -82,6 +83,7 @@ class JournalTransaction(Base):
     tx_type = Column(Enum(TxType, native_enum=False), nullable=False)
     status = Column(Enum(TxStatus, native_enum=False), nullable=False, default=TxStatus.PENDING)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)
 
     entries = relationship("LedgerEntry", back_populates="transaction", cascade="all, delete-orphan")
 
@@ -93,6 +95,7 @@ class LedgerEntry(Base):
     tx_id = Column(UUIDType, ForeignKey("journal_transactions.id"), nullable=False, index=True)
     account_id = Column(UUIDType, ForeignKey("accounts.id"), nullable=False, index=True)
     amount = Column(Numeric(36, 18), nullable=False)
+    tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)
 
     transaction = relationship("JournalTransaction", back_populates="entries")
     account = relationship("Account", back_populates="entries")
@@ -119,3 +122,4 @@ class OutboxEvent(Base):
     next_retry_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     processed_at = Column(DateTime(timezone=True), nullable=True)
+    tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)

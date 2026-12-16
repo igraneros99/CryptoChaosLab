@@ -1,4 +1,4 @@
-# Architecture Guide — CryptoChaosLab (v4.0.0)
+# Architecture Guide — CryptoChaosLab (v5.0.0)
 
 Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite + Transactional Outbox + OpenTelemetry/Tempo + Schemathesis Fuzzing.
 
@@ -30,6 +30,12 @@ flowchart TB
   BROWSER --> ALLURE[Allure UI :5252]
   ARGO[ArgoCD :8090] -.GitOps sync.- NS
 ```
+
+## v5.0.0 — Progressive Delivery / Multi-Tenancy / Rate Limiting
+
+- **Multi-Tenancy** (`app/models.py`, `app/main.py`, `app/ledger.py`, `app/alembic/versions/0001_add_tenant_id.py`): `tenant_id` (default `"default"`) on `Account`/`Transaction`/`LedgerEntry`/`OutboxEvent`; JWT claim `tenant_id`; tenant-scoped queries + BOLA enforcement.
+- **Redis Lua Rate Limiting** (`app/ratelimit.py`): atomic Lua fixed-window limiter, tenant-scoped; `X-RateLimit-Limit/Remaining/Reset` headers; HTTP 429 when exhausted.
+- **Argo Rollouts** (`charts/crypto-ledger/templates/api.yaml`, `values.yaml`): `argoproj.io/v1alpha1` `Rollout` + `AnalysisTemplate` (Prometheus error-rate + p99) replaces standard `Deployment`; canary default (20% initial weight → 50%/80%/100%), bluegreen switch via `rollout.strategy`.
 
 ## v4.0.0 — Outbox / Tempo / Fuzzing
 

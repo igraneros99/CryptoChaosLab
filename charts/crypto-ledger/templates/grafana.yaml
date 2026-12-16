@@ -12,7 +12,7 @@ data:
 
     datasources:
       - name: Tempo
-        type: grafana-tempo-datasource
+        type: tempo
         uid: tempo
         access: proxy
         url: http://crypto-ledger-tempo:3200
