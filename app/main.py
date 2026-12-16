@@ -69,7 +69,7 @@ def get_current_user(authorization: str | None = Header(None)):
 
 def get_current_tenant(authorization: str | None = Header(None)):
     return get_current_payload(authorization).get("tenant_id", "default")
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
@@ -139,6 +139,41 @@ async def trace_requests(request, call_next):
     ctx = extract_context(request.headers.get("traceparent"))
     with tracer("crypto-ledger-api").start_as_current_span(f"HTTP {request.method} {request.url.path}", context=ctx):
         return await call_next(request)
+
+
+from app.ratelimit import RateLimiter as _RateLimiter
+
+_rate_limiter = _RateLimiter()
+
+@app.middleware("http")
+async def rate_limit(request, call_next):
+    path = request.url.path
+    if path.startswith("/health") or path == "/metrics":
+        return await call_next(request)
+    tenant = "default"
+    try:
+        auth = request.headers.get("authorization")
+        if auth and auth.startswith("Bearer "):
+            payload = jwt.decode(auth[len("Bearer "):], _jwt_secret(), algorithms=[JWT_ALGORITHM])
+            tenant = payload.get("tenant_id", "default")
+    except Exception:
+        pass
+    try:
+        result = _rate_limiter.check(tenant)
+    except redis.RedisError:
+        return await call_next(request)
+    headers = {
+        "X-RateLimit-Limit": str(result["limit"]),
+        "X-RateLimit-Remaining": str(result["remaining"]),
+        "X-RateLimit-Reset": str(result["reset"]),
+    }
+    if not result["allowed"]:
+        headers["Retry-After"] = str(result["retry_after"])
+        return JSONResponse(status_code=429, content={"detail": "rate limit exceeded"}, headers=headers)
+    response = await call_next(request)
+    for k, v in headers.items():
+        response.headers[k] = v
+    return response
 
 
 @app.middleware("http")
