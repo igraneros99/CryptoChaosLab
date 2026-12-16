@@ -1,7 +1,12 @@
-# CryptoChaosLab v4.0.0 — Execution Backlog
+# v5.0.0 Tasks
 
-- [x] **V4-T1 (Transactional Outbox + Relay Worker):** Add `outbox_events` table to `app/models.py`/migration; write outbox row atomically in `app/ledger.py` inside the double-entry transaction; implement `app/relay.py` relay worker with `SELECT ... FOR UPDATE SKIP LOCKED`, idempotent Redis/Azurite dispatch, and exponential backoff; add unit + functional tests. Gate: `make test-all && ruff check .`
-- [x] **V4-T2 (OpenTelemetry + Grafana Tempo):** Instrument `app/main.py` (FastAPI) and `app/worker.py` with OTel SDK, propagate `traceparent` across PgBouncer/Postgres -> Outbox -> Redis -> Worker -> Azurite, export OTLP to Grafana Tempo; add Tempo deployment to `charts/crypto-ledger` (sync-wave "2") and provision Tempo datasource in Grafana (`:3000`). Gate: `helm lint charts/crypto-ledger && ruff check .`
-- [x] **V4-T3 (Schemathesis Stateful Fuzzing):** Author `tests/fuzz/test_schemathesis_invariants.py` hitting `/openapi.json` endpoints; assert zero 5xx errors, zero negative balances, and `SUM(amount) == 0` after each run; add `make test-fuzz`. Gate: `make test-fuzz && ruff check .`
-- [x] **V4-T4 (Outbox Chaos & BDD Verification):** Add `chaos/outbox_broker_partition.yaml` (Chaos Mesh `NetworkChaos` on Redis/Azurite); run experiment during active writes; add BDD test (`tests/bdd/`) proving zero lost/duplicate ledger events; verify `make test-all`. Gate: `helm lint charts/crypto-ledger && make test-all`
-- [x] **V4-T5 (Docs Hygiene & Quality Gate):** Run `@docs-hygiene` audit of `infra/`, `charts/`, `.github/`, `app/`; update `README.md` and `ARCHITECTURE_GUIDE.md` (v4.0.0 Outbox/Tempo/Fuzzing sections, Mermaid, Make targets); run full quality gate. Gate: `ruff check . && helm lint charts/crypto-ledger && make test-all && make test-fuzz`
+- **V5-T1 — Tenant models + migration:** Add `tenant_id` to `Account`, `Transaction`, `LedgerEntry`, `OutboxEvent` in `app/models.py`; Alembic migration; JWT claims carry `tenant_id` (default `"default"`).
+  Gate: `cd app && alembic upgrade head && pytest tests/ -k tenant -q`
+- **V5-T2 — Tenant-scoped queries + BOLA:** Filter all API queries by `tenant_id` in `app/ledger.py` and `app/main.py`; BOLA tests.
+  Gate: `pytest tests/bdd -k tenant -q`
+- **V5-T3 — Redis Lua rate limiter:** `app/ratelimit.py` atomic Lua + `X-RateLimit-*` headers + HTTP 429 in `app/main.py`.
+  Gate: `pytest tests/ -k ratelimit -q && ruff check app/ratelimit.py app/main.py`
+- **V5-T4 — Argo Rollouts chart:** `argoproj.io/v1alpha1` `Rollout` + `AnalysisTemplate` (Prometheus error-rate & p99) in `charts/crypto-ledger/templates/`, `values.yaml` (canary default, bluegreen switch).
+  Gate: `helm lint charts/crypto-ledger && kubectl --context kind-cryptochaoslab get rollout -n cryptochaoslab`
+- **V5-T5 — BDD/fuzz verification + docs gate:** `make test-all && make test-fuzz`; README/ARCHITECTURE_GUIDE sync.
+  Gate: `make test-all && make test-fuzz && ruff check .`

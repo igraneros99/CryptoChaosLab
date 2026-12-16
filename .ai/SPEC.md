@@ -1,21 +1,21 @@
-# CryptoChaosLab v4.0.0 — Transactional Outbox, OpenTelemetry/Tempo Tracing & Schemathesis Stateful Fuzzing
+# CryptoChaosLab v5.0.0 — Progressive Delivery, Multi-Tenancy & Redis Lua Rate Limiting
 
-## 1. Transactional Outbox + Relay Worker (`app/ledger.py`, `app/relay.py`, `app/models.py`)
-- PostgreSQL `outbox_events` table (id UUID PK, aggregate_id, event_type, payload JSONB, status, attempts, next_retry_at, created_at, processed_at) written atomically inside the double-entry ledger transaction (`SUM(amount) == 0`).
-- Relay worker: `SELECT ... FOR UPDATE SKIP LOCKED`, idempotent dispatch to Redis/Azurite, exponential backoff on failure, mark processed.
-- Invariants preserved: `DECIMAL(36,18)`, owner-scoped idempotency, UUID-ordered `SELECT ... FOR UPDATE`, JWT + BOLA.
+## 1. Multi-Tenancy (`app/models.py`, `app/ledger.py`, `app/main.py`, `app/main.py` JWT)
+- Add `tenant_id` (String/UUID, indexed, default `"default"`) to `Account`, `Transaction`, `LedgerEntry`, `OutboxEvent`.
+- Every query/filter scoped by `tenant_id` (BOLA-safe); JWT claims include `tenant_id`; default to `"default"` when omitted so v1–v4 tests remain 100% compatible.
+- Alembic migration for new `tenant_id` columns + indexes.
 
-## 2. OpenTelemetry + Grafana Tempo Distributed Tracing (`app/main.py`, `app/worker.py`, `charts/crypto-ledger/`)
-- End-to-end `traceparent` propagation: `FastAPI -> PgBouncer/Postgres -> Outbox -> Redis -> Worker -> Azurite`.
-- Export OTLP spans to Grafana Tempo (deployed in `charts/crypto-ledger`, sync-wave "2").
-- Grafana datasource provisioning for Tempo at `:3000`.
+## 2. Distributed Redis Lua Rate Limiter (`app/ratelimit.py`, `app/main.py`)
+- Atomic Lua script (token bucket / fixed window) executed via Redis `EVAL` — no race conditions across replicas.
+- Response headers `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
+- HTTP `429 Too Many Requests` with `Retry-After` when limit exceeded.
+- Tenant-scoped rate limits.
 
-## 3. Schemathesis Stateful OpenAPI Fuzzing (`tests/fuzz/test_schemathesis_invariants.py`)
-- Property-based stateful fuzzing against `/openapi.json` endpoints.
-- Assertions: zero 5xx errors, zero negative balances, `SUM(amount) == 0` after each fuzzing run.
-- `make test-fuzz` target.
+## 3. Argo Rollouts + AnalysisTemplate (`charts/crypto-ledger/`)
+- Replace standard API `Deployment` for the API service with `argoproj.io/v1alpha1` `Rollout` (canary by default).
+- `AnalysisTemplate` queries Prometheus: error rate (5xx/total) and p99 latency; auto-rollback on threshold breach.
+- Configurable Blue/Green mode via `values.yaml` (`rollout.strategy: canary | bluegreen`).
+- Argo Rollouts controller installed in the cluster (system namespace) before Helm install.
 
-## 4. Outbox Chaos Experiment & Docs Gate (`chaos/outbox_broker_partition.yaml`)
-- Chaos Mesh `NetworkChaos` partition of Redis/Azurite during active writes.
-- Prove zero lost/duplicate ledger events; verify via BDD test (`tests/bdd/`).
-- `@docs-hygiene` sync: README.md / ARCHITECTURE_GUIDE.md, Mermaid, helm lint, ruff, make test-all, make test-fuzz.
+## Invariants
+- `SUM(entries.amount) == 0`, `DECIMAL(36, 18)`, owner-scoped idempotency, UUID-ordered `SELECT ... FOR UPDATE`, JWT + BOLA, non-root containers.
