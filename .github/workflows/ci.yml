@@ -18,9 +18,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest
+      - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest helm
       - run: ruff check .
-      - run: pytest tests/unit -q
+      - run: make test-all
+      - run: make test-fuzz
 
   helm-lint:
     runs-on: ubuntu-latest

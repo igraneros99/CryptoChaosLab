@@ -25,6 +25,14 @@ OutboxSession = sessionmaker(bind=engine, autoflush=False, autocommit=False, exp
 _relay_stop = threading.Event()
 
 
+def rebind_engine(url=None):
+    """Rebind worker engine/session to a fresh URL (used by test conftests)."""
+    global engine, OutboxSession, DATABASE_URL
+    DATABASE_URL = url or os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+    OutboxSession = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
 def _relay_loop(stop_event):
     poll = float(os.getenv("OUTBOX_POLL_INTERVAL", "2.0"))
     limit = int(os.getenv("OUTBOX_RELAY_LIMIT", "10"))

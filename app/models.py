@@ -92,7 +92,7 @@ class LedgerEntry(Base):
     __tablename__ = "ledger_entries"
 
     id = Column(UUIDType, primary_key=True, default=uuid.uuid4)
-    tx_id = Column(UUIDType, ForeignKey("journal_transactions.id"), nullable=False, index=True)
+    tx_id = Column(UUIDType, ForeignKey("journal_transactions.id"), nullable=False)
     account_id = Column(UUIDType, ForeignKey("accounts.id"), nullable=False, index=True)
     amount = Column(Numeric(36, 18), nullable=False)
     tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)
@@ -133,7 +133,7 @@ class OnChainSettlement(Base):
     )
 
     id = Column(UUIDType, primary_key=True, default=uuid.uuid4)
-    tx_id = Column(UUIDType, ForeignKey("journal_transactions.id"), nullable=False, index=True)
+    tx_id = Column(UUIDType, ForeignKey("journal_transactions.id"), nullable=False)
     owner_id = Column(String(255), nullable=False)
     idempotency_key = Column(String(255), nullable=False)
     amount_wei = Column(Numeric(78, 0), nullable=False)

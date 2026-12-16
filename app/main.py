@@ -98,6 +98,19 @@ else:
     logging.getLogger(__name__).warning("create_all: skipping (DB not reachable yet)")
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
+
+def rebind_engine(url=None):
+    """Recreate engine/session bound to a fresh URL (used by test conftests)."""
+    global engine, TestingSessionLocal
+    url = url or os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
+    if url.startswith("sqlite"):
+        engine = create_engine(url, connect_args={"check_same_thread": False})
+    else:
+        engine = create_engine(url, pool_size=5, max_overflow=10, pool_recycle=60, connect_args={"prepare_threshold": None})
+    Base.metadata.create_all(engine)
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
 REQUEST_COUNT = Counter("api_requests_total", "Total requests", ["method", "path", "status"])
 ERROR_COUNT = Counter("api_errors_total", "Total errors", ["type"])
 WORKER_ENQUEUE_ERRORS = Counter("worker_enqueue_errors_total", "Settlement queue enqueue errors")

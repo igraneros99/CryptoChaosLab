@@ -16,6 +16,10 @@ SECRET = "test-secret"
 
 @pytest.fixture()
 def client():
+    os.environ["JWT_SECRET"] = "test-secret"
+    main_module.rebind_engine(os.environ["DATABASE_URL"])
+    import app.worker as worker_mod
+    worker_mod.rebind_engine(os.environ["DATABASE_URL"])
     main_module.Base.metadata.create_all(main_module.engine)
     with TestClient(main_module.app) as c:
         yield c
@@ -44,7 +48,6 @@ def tok(sub, secret=SECRET, tenant_id="default"):
     return jwt.encode({"sub": sub, "tenant_id": tenant_id}, secret, algorithm="HS256")
 
 # Collect .feature files by importing the steps module that binds them
-import sys as _sys
 from pathlib import Path as _Path
 
 import pytest as _pytest

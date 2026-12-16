@@ -11,6 +11,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{tmp}/test.db"
 os.environ["JWT_SECRET"] = "reconcile-secret"
 os.environ.setdefault("EVM_RPC_URL", "")  # empty -> client is skipped in workers
 
+import pytest as _pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -26,6 +27,15 @@ from app.models import (
 )
 from app.worker import settle_onchain_tx
 from tests.helpers import make_jwt
+
+
+@_pytest.fixture(autouse=True)
+def _rebind():
+    os.environ["JWT_SECRET"] = "reconcile-secret"
+    main_module.rebind_engine(os.environ["DATABASE_URL"])
+    from app import worker as worker_mod
+    worker_mod.rebind_engine(os.environ["DATABASE_URL"])
+
 
 engine = create_engine(os.environ["DATABASE_URL"], connect_args={"check_same_thread": False})
 Base.metadata.create_all(engine)

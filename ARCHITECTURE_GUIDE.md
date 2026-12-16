@@ -1,4 +1,4 @@
-# Architecture Guide — CryptoChaosLab (v5.0.0)
+# Architecture Guide — CryptoChaosLab (v6.0.0)
 
 Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite + Transactional Outbox + OpenTelemetry/Tempo + Schemathesis Fuzzing.
 
@@ -30,6 +30,13 @@ flowchart TB
   BROWSER --> ALLURE[Allure UI :5252]
   ARGO[ArgoCD :8090] -.GitOps sync.- NS
 ```
+
+## v6.0.0 — On-Chain Settlement & Reorg
+
+- **Local EVM node** (`charts/crypto-ledger/templates/evm.yaml`): `anvil` (port 8545, block-time 1s), sync-wave `"-1"`, ClusterIP `crypto-ledger-evm:8545`, gated by `.Values.evm.enabled`.
+- **Vault + client** (`contracts/LedgerVault.sol`, `app/onchain.py`): deposit/withdraw/settlement events with nonce/idempotency; deterministic Python client (precompiled ABI+bytecode).
+- **Settlement watcher** (`app/worker.py` + `app/main.py`): persists `OnChainSettlement` rows (`tx_hash`, `block_number`, `confirmations`); `GET /v1/reconcile/onchain` computes `onchain_drift` vs off-chain entries (drift must be 0).
+- **Reorg drill** (`chaos/evm_reorg_drill.py`, `tests/bdd/features/onchain_reorg.feature`): `evm_snapshot` → `anvil_mine 3` → `evm_revert`; orphaned settlement is flagged for re-broadcast/re-confirmation; double-entry invariant holds.
 
 ## v5.0.0 — Progressive Delivery / Multi-Tenancy / Rate Limiting
 
@@ -98,6 +105,7 @@ sequenceDiagram
 | ArgoCD | http://localhost:8090 |
 | Headlamp | http://localhost:4466 |
 | Azurite | http://localhost:10000/devstoreaccount1 |
+| Anvil EVM (crypto-ledger-evm) | http://crypto-ledger-evm:8545 |
 | Prometheus | http://localhost:30900 |
 | Grafana Tempo (OTLP) | http://localhost:4318 |
 

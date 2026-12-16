@@ -23,16 +23,17 @@ from schemathesis.openapi import from_asgi  # noqa: E402
 
 import app.main as main_app  # noqa: E402
 
+main_app.rebind_engine(os.environ["DATABASE_URL"])
+
 main_app._rate_limiter.limit = 10000
-from app.main import TestingSessionLocal  # noqa: E402
 from app.models import Account, AccountType, Asset, LedgerEntry  # noqa: E402
 
 os.environ["RATE_LIMIT_LIMIT"] = "10000"
-JWT_SECRET = os.getenv("JWT_SECRET", "dev-only-secret-change-me-0123456789abcdef0123456789")
+JWT_SECRET = os.getenv("JWT_SECRET", "fuzz-secret")
 
 
 def _token(sub: str = "fuzz-owner") -> str:
-    return jwt.encode({"sub": sub}, JWT_SECRET, algorithm="HS256")
+    return jwt.encode({"sub": sub}, os.getenv("JWT_SECRET", "fuzz-secret"), algorithm="HS256")
 
 
 @hook("before_call")
@@ -45,7 +46,7 @@ def _inject_auth_header(ctx, case, **kwargs):
 
 
 def _seed_fee_pools():
-    with TestingSessionLocal() as db:
+    with main_app.TestingSessionLocal() as db:
         for a in Asset:
             existing = db.execute(
                 select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == a)
@@ -63,7 +64,7 @@ spec = from_asgi("/openapi.json", main_app.app).exclude(path="/ui/mission-contro
 
 
 def _assert_invariants():
-    with TestingSessionLocal() as db:
+    with main_app.TestingSessionLocal() as db:
         total = db.execute(select(func.coalesce(func.sum(LedgerEntry.amount), 0))).scalar_one()
         assert abs(Decimal(str(total))) < Decimal("0.000001"), f"SUM(amount)={total}, expected 0"
         neg = db.execute(select(Account).where(Account.balance < 0)).scalars().all()
@@ -72,6 +73,8 @@ def _assert_invariants():
 
 @spec.parametrize()
 def test_schemathesis_invariants(case):
+    os.environ["JWT_SECRET"] = "fuzz-secret"
+    main_app.rebind_engine(os.environ["DATABASE_URL"])
     response = case.call_and_validate()
     assert response.status_code < 500, f"5xx response: {response.status_code}"
     _assert_invariants()

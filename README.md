@@ -1,8 +1,8 @@
-# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v5.0.0)
+# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v6.0.0)
 
 Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster: Helm chart `charts/crypto-ledger`, KEDA `ScaledObject` autoscaling of the audit worker on `settlement_queue`, Chaos Mesh `NetworkChaos`/`PodChaos`, ArgoCD GitOps sync, `pytest-bdd` + Page Object Model + Allure, and Azurite Blob Storage snapshot archival — all orchestrated through OpenTofu, ArgoCD GitOps and a single `make k8s-ci-pipeline` gate.
 
-> v5.0.0 — Progressive Delivery (Argo Rollouts), Multi-Tenancy & Redis Lua Rate Limiting. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
+> v6.0.0 — On-Chain Settlement & Reorg (local EVM vault + reconciliation watcher). See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
 
 ## Quickstart
 
@@ -31,6 +31,7 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 | `make k8s-ci-pipeline` | All of the above, end-to-end, before any release |
 | `make report-html` | Rebuild `reports/chaos_validation_report.html` |
 | `make test-fuzz` | Schemathesis stateful fuzzing (zero 5xx / zero negative balances / SUM(amount)==0) |
+| `make test-all` + `make test-fuzz` + `ruff check .` + `helm lint charts/crypto-ledger` | Full v6 gate |
 
 ## Endpoints
 
@@ -44,6 +45,13 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 | ArgoCD | http://localhost:8090 |
 | Headlamp | http://localhost:4466 |
 | Azurite (audit-snapshots) | http://localhost:10000/devstoreaccount1 |
+
+## v6.0.0 — On-Chain Settlement & Reorg
+
+- **Local EVM node** (`charts/crypto-ledger/templates/evm.yaml`, `values.yaml`): `ghcr.io/foundry-rs/foundry` running `anvil --host 0.0.0.0 --port 8545 --block-time 1`, sync-wave `"-1"`, ClusterIP `crypto-ledger-evm:8545`, gated by `.Values.evm.enabled`.
+- **Solidity vault** (`contracts/LedgerVault.sol` + `app/onchain.py`): deposit/withdraw + settlement events with nonce/idempotency tracking; deterministic Python EVM client (ABI+bytecode, zero Foundry download in CI).
+- **Reconciliation watcher** (`app/worker.py`, `app/main.py`): settles flagged withdrawals, records `tx_hash`/`block_number`/`confirmations`, reconciles on-chain vault balance vs off-chain `ledger_entries` (`onchain_drift == 0`); `GET /v1/reconcile/onchain`.
+- **Chaos & BDD** (`chaos/evm_reorg_drill.py`, `tests/bdd/features/onchain_reorg.feature`): Anvil JSON-RPC (`evm_snapshot`/`evm_revert`/`anvil_mine`) simulates a 3-block reorg; watcher detects orphaned block and marks settlement for re-broadcast/re-confirmation, preserving `SUM(amount) == 0` and zero double-spend.
 
 ## v5.0.0 — Progressive Delivery + Multi-Tenancy + Redis Lua Rate Limiting
 

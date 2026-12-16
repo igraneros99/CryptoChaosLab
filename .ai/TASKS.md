@@ -8,5 +8,5 @@
   `Gate: python -m pytest tests/test_reconcile.py -q`
 - [x] **V6-T4** — Chain reorg (`evm_snapshot`/`evm_revert`) + RPC fault chaos drill & pytest-bdd feature (`tests/bdd/features/onchain_reorg.feature`).
   `Gate: python -m pytest tests/bdd/features/onchain_reorg.feature -q`
-- [ ] **V6-T5** — Full gates (`make test-all && make test-fuzz && ruff check . && helm lint charts/crypto-ledger`), `.github/workflows/ci.yml` sync, `README.md`/`ARCHITECTURE_GUIDE.md` update.
+- [x] **V6-T5** — Full gates (`make test-all && make test-fuzz && ruff check . && helm lint charts/crypto-ledger`), `.github/workflows/ci.yml` sync, `README.md`/`ARCHITECTURE_GUIDE.md` update.
   `Gate: make test-all`

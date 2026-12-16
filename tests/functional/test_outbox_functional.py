@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
-from app.main import engine
+import app.main as main_module
 from app.models import OutboxEvent
 from tests.functional.conftest import token_for
 
@@ -31,7 +31,7 @@ def test_deposit_via_api_creates_outbox_row(client):
     assert txn["status"] == "SETTLED"
 
     # Assert outbox row in the same DB, linked to the transaction.
-    TestSession = sessionmaker(bind=engine)
+    TestSession = sessionmaker(bind=main_module.engine)
     with TestSession() as s:
         events = s.execute(select(OutboxEvent).where(OutboxEvent.aggregate_id == uuid.UUID(txn["id"]))).scalars().all()
     assert len(events) == 1
