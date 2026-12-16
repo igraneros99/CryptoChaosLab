@@ -22,3 +22,13 @@ Feature: SecOps / BOLA authorization boundaries
     Given an API client with JWT authentication
     When dave creates an account and posts a transaction without a token
     Then the transaction returns 401
+
+  Scenario: Tenant isolation hides accounts across tenants
+    Given an API client with JWT authentication
+    When alice creates a BTC account in tenant acme
+    Then bob in default tenant gets 404 reading it
+
+  Scenario: Tenant isolation hides transactions across tenants
+    Given an API client with JWT authentication
+    When alice posts a transaction in tenant acme
+    Then bob in default tenant gets 404 for the transaction
