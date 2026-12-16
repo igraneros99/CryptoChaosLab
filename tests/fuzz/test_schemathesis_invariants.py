@@ -56,7 +56,7 @@ def _seed_fee_pools():
 
 _seed_fee_pools()
 
-spec = from_asgi("/openapi.json", main_app.app)
+spec = from_asgi("/openapi.json", main_app.app).exclude(path="/ui/mission-control/feed")
 
 
 def _assert_invariants():

@@ -563,7 +563,7 @@ def _k8s_get(path, timeout=6):
         return None
 
 
-def _kubectl(args, timeout=2):
+def _kubectl(args, timeout=6):
     import subprocess
     # In-cluster: try kubernetes REST API first (works inside pods without kubectl binary)
     if _k8s_api_base() and _k8s_token():
@@ -691,7 +691,7 @@ _FEED_CACHE = {"ts": 0.0, "html": ""}
 
 def _cards_html(db):
     now = time.time()
-    if _FEED_CACHE["html"] and (now - _FEED_CACHE["ts"]) < 30.0:
+    if _FEED_CACHE["html"] and (now - _FEED_CACHE["ts"]) < 5.0:
         return _FEED_CACHE["html"]
     html = f'''
 <section class="card" data-testid="card-k8s">
