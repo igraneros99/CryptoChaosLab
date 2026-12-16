@@ -100,16 +100,105 @@ def _process_inner(job):
             if current_status == "PENDING":
                 conn.execute(text("UPDATE journal_transactions SET status='SETTLED' WHERE id=:id"), {"id": tx_id})
                 print(f"[worker] journal transaction {tx_id} SETTLED")
+                try:
+                    settle_onchain_tx(tx_id)
+                except Exception as e:
+                    print(f"[worker] on-chain settle error: {e}")
                 return {"tx_id": tx_id, "status": "SETTLED"}
             if current_status == "SETTLED":
                 audit_verified_total += 1
                 print(f"[worker] audit_verified tx={tx_id} total_verified={audit_verified_total}")
+                try:
+                    settle_onchain_tx(tx_id)
+                except Exception as e:
+                    print(f"[worker] on-chain settle error: {e}")
                 return {"tx_id": tx_id, "status": "SETTLED", "audit_verified": True}
             print(f"[worker] transaction {tx_id} status={current_status}; verified but leaving as-is")
             return {"tx_id": tx_id, "status": current_status}
         conn.execute(text("UPDATE journal_transactions SET status='FLAGGED' WHERE id=:id"), {"id": tx_id})
         print(f"[worker] CRITICAL invariant alert tx={tx_id}: sum={total} entries={count}; status=FLAGGED")
         return {"tx_id": tx_id, "status": "FLAGGED"}
+
+
+
+
+def _amount_wei(amount: Decimal) -> int:
+    return int((amount * Decimal(10**18)).to_integral_value(rounding="ROUND_HALF_EVEN"))
+
+
+def _onchain_client():
+    rpc_url = os.getenv("EVM_RPC_URL")
+    if not rpc_url:
+        return None
+    try:
+        from app.onchain import LedgerVaultClient
+        account = os.getenv("EVM_ACCOUNT")
+        return LedgerVaultClient(rpc_url, account=account)
+    except Exception as e:
+        print(f"[worker] on-chain client init failed: {e}")
+        return None
+
+
+def settle_onchain_tx(tx_id, client=None):
+    """Settle a journal transaction on-chain and persist the settlement record.
+
+    Owner- and idempotency-key-scoped. Returns a dict with the settlement snapshot.
+    """
+    from decimal import ROUND_HALF_EVEN  # local import for clarity
+
+
+    if isinstance(tx_id, str):
+        tx_id = tx_id.replace("-", "")
+    with engine.begin() as conn:
+        from sqlalchemy import text as _text
+        row = conn.execute(_text("SELECT id FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
+        if not row:
+            return {"tx_id": tx_id, "status": "NOT_FOUND"}
+        txn_row = conn.execute(_text("SELECT idempotency_key FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
+        idem = txn_row[0]
+        entries = conn.execute(_text("SELECT amount FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).fetchall()
+        if not entries:
+            return {"tx_id": tx_id, "status": "NO_ENTRIES"}
+        offchain_amount = max(abs(Decimal(str(e[0]))) for e in entries)
+        amount_wei = int((offchain_amount * Decimal(10**18)).quantize(Decimal("1"), rounding=ROUND_HALF_EVEN))
+        owner_row = conn.execute(_text("SELECT a.owner_id FROM ledger_entries le JOIN accounts a ON a.id = le.account_id WHERE le.tx_id=:id AND a.account_type != 'FEE_POOL' LIMIT 1"), {"id": tx_id}).first()
+        owner = owner_row[0] if owner_row else "unknown"
+        existing = conn.execute(_text("SELECT id FROM onchain_settlements WHERE tx_id=:id"), {"id": tx_id}).first()
+        if existing:
+            return {"tx_id": tx_id, "status": "ALREADY_SETTLED"}
+        client = client or _onchain_client()
+        status = "PENDING"
+        tx_hash = None
+        block_number = None
+        confirmations = 0
+        if client is None:
+            status = "SKIPPED"
+        else:
+            try:
+                tx_hash = client.settle(owner, idem, amount_wei)
+                status = "SETTLED"
+                try:
+                    w3 = client._w3
+                    receipt = w3.eth.get_transaction_receipt(tx_hash)
+                    block_number = receipt["blockNumber"] if isinstance(receipt, dict) else receipt.blockNumber
+                    try:
+                        latest = w3.eth.block_number
+                        confirmations = max(0, int(latest) - int(block_number) + 1)
+                    except Exception:
+                        confirmations = 1
+                except Exception as e:
+                    print(f"[worker] receipt/confirmations lookup failed: {e}")
+                    confirmations = 1
+            except Exception as e:
+                print(f"[worker] on-chain settle failed for {tx_id}: {e}")
+                status = "FAILED"
+        import uuid as _uuid
+        from datetime import UTC, datetime
+        conn.execute(
+            _text("INSERT INTO onchain_settlements (id, tx_id, owner_id, idempotency_key, amount_wei, tx_hash, block_number, confirmations, status, tenant_id, created_at, settled_at) VALUES (:id, :tx_id, :owner_id, :idem, :amount_wei, :tx_hash, :block_number, :confirmations, :status, 'default', :created_at, :settled_at)"),
+            {"id": str(_uuid.uuid4()), "tx_id": tx_id, "owner_id": owner, "idem": idem, "amount_wei": amount_wei, "tx_hash": tx_hash, "block_number": block_number, "confirmations": confirmations, "status": status, "created_at": datetime.now(UTC), "settled_at": datetime.now(UTC) if status == "SETTLED" else None},
+        )
+        return {"tx_id": tx_id, "status": status, "amount_wei": amount_wei, "tx_hash": tx_hash}
 
 
 def archive_batch(tx_id, result):

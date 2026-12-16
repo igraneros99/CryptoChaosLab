@@ -358,6 +358,60 @@ def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: s
         raise HTTPException(403, "forbidden")
     return _txn_out(txn)
 
+
+
+class ReconcileOut(BaseModel):
+    owner_id: str
+    offchain_total_wei: str
+    onchain_total_wei: str
+    onchain_drift: str
+    status: str
+    settlement_count: int
+
+
+@app.get("/v1/reconcile/onchain", response_model=ReconcileOut)
+def reconcile_onchain(db: Session = Depends(get_db), owner_id: str = Depends(get_current_user)):
+
+    from app.models import OnChainSettlement
+    rows = (
+        db.query(OnChainSettlement)
+        .filter(OnChainSettlement.owner_id == owner_id)
+        .all()
+    )
+    onchain_total = sum((Decimal(str(r.amount_wei)) for r in rows), Decimal(0))
+    # Off-chain settled amount: sum of largest absolute entry per transaction owned by owner.
+    offchain_total = Decimal(0)
+    txn_txs = (
+        db.query(JournalTransaction)
+        .join(JournalTransaction.entries)
+        .filter(JournalTransaction.tenant_id.isnot(None))
+        .all()
+    )
+    seen = set()
+    for txn in txn_txs:
+        if txn.id in seen:
+            continue
+        owners = {e.account.owner_id for e in txn.entries if e.account and e.account.account_type.value != "FEE_POOL"}
+        if owner_id not in owners:
+            continue
+        seen.add(txn.id)
+        amounts = [abs(Decimal(str(e.amount))) for e in txn.entries]
+        if amounts:
+            offchain_total += max(amounts)
+    # Convert offchain decimal amount to wei (1e18).
+    offchain_wei = (offchain_total * Decimal(10**18)).quantize(Decimal("1"))
+    # On-chain records store wei as integer-like string; compare raw.
+    drift = abs(offchain_wei - onchain_total)
+    status = "OK" if drift == 0 else "MISMATCH"
+    return ReconcileOut(
+        owner_id=owner_id,
+        offchain_total_wei=str(offchain_wei),
+        onchain_total_wei=str(onchain_total),
+        onchain_drift=str(drift),
+        status=status,
+        settlement_count=len(rows),
+    )
+
 from fastapi.responses import HTMLResponse as _HTMLResponse
 
 from app.ui import render_page as _render_page

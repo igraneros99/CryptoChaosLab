@@ -123,3 +123,24 @@ class OutboxEvent(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     processed_at = Column(DateTime(timezone=True), nullable=True)
     tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)
+
+
+class OnChainSettlement(Base):
+    __tablename__ = "onchain_settlements"
+    __table_args__ = (
+        Index("ix_onchain_settlements_tx_id", "tx_id", unique=True),
+        Index("ix_onchain_settlements_owner", "owner_id"),
+    )
+
+    id = Column(UUIDType, primary_key=True, default=uuid.uuid4)
+    tx_id = Column(UUIDType, ForeignKey("journal_transactions.id"), nullable=False, index=True)
+    owner_id = Column(String(255), nullable=False)
+    idempotency_key = Column(String(255), nullable=False)
+    amount_wei = Column(Numeric(78, 0), nullable=False)
+    tx_hash = Column(String(255), nullable=True)
+    block_number = Column(Integer, nullable=True)
+    confirmations = Column(Integer, nullable=False, default=0)
+    status = Column(String(32), nullable=False, default="PENDING")  # PENDING/SETTLED/FAILED
+    tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    settled_at = Column(DateTime(timezone=True), nullable=True)
