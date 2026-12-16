@@ -119,6 +119,10 @@ spec:
               value: {{ .Values.app.redisSentinelName | quote }}
             - name: SETTLEMENT_QUEUE
               value: {{ .Values.app.settlementQueue | quote }}
+            {{- if .Values.evm.enabled }}
+            - name: EVM_RPC_URL
+              value: {{ .Values.evm.rpcUrl | quote }}
+            {{- end }}
             - name: OTEL_SERVICE_NAME
               value: "crypto-ledger-api"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT

@@ -2,7 +2,7 @@
 
 - [x] **V6-T1** — `contracts/LedgerVault.sol` + deterministic Python EVM client/deployer (`app/onchain.py`) + unit tests (`tests/test_onchain.py`).
   `Gate: python -m pytest tests/test_onchain.py -q`
-- [ ] **V6-T2** — Helm chart EVM node (`charts/crypto-ledger/templates/evm.yaml`, `values.yaml`) + CI/live wiring.
+- [x] **V6-T2** — Helm chart EVM node (`charts/crypto-ledger/templates/evm.yaml`, `values.yaml`) + CI/live wiring.
   `Gate: helm lint charts/crypto-ledger`
 - [ ] **V6-T3** — Off-chain ↔ on-chain settlement & reconciliation loop in `app/worker.py` + `/v1/reconcile/onchain` in `app/main.py`.
   `Gate: python -m pytest tests/test_reconcile.py -q`

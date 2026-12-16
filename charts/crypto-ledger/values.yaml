@@ -79,3 +79,9 @@ rollout:
     autoPromotionEnabled: false
     analysisInterval: "2m"
     analysisDuration: "10m"
+
+evm:
+  enabled: true
+  image: ghcr.io/foundry-rs/foundry:latest
+  servicePort: 8545
+  rpcUrl: http://crypto-ledger-evm:8545

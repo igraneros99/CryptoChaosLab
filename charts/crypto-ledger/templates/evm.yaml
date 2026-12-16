@@ -1,0 +1,65 @@
+{{- if .Values.evm.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: crypto-ledger-evm
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: rpc
+      port: 8545
+      targetPort: 8545
+  selector:
+    app.kubernetes.io/name: crypto-ledger
+    app.kubernetes.io/component: evm
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: crypto-ledger-evm
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+    app.kubernetes.io/component: evm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/component: evm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: crypto-ledger
+        app.kubernetes.io/component: evm
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: anvil
+          image: {{ .Values.evm.image | quote }}
+          args: ["--host", "0.0.0.0", "--port", "8545", "--block-time", "1"]
+          ports:
+            - containerPort: 8545
+          readinessProbe:
+            tcpSocket:
+              port: 8545
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8545
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+{{- end }}

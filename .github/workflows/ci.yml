@@ -28,7 +28,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
       - run: helm lint charts/crypto-ledger
-      - run: helm template crypto-ledger charts/crypto-ledger > /dev/null
+      - run: helm template crypto-ledger charts/crypto-ledger > /tmp/rendered.yaml
+      - run: grep -q "crypto-ledger-evm" /tmp/rendered.yaml
+      - run: helm template crypto-ledger charts/crypto-ledger --set evm.enabled=false > /tmp/rendered-disabled.yaml && ! grep -q "crypto-ledger-evm" /tmp/rendered-disabled.yaml
 
   image-build:
     runs-on: ubuntu-latest
