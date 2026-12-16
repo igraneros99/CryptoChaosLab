@@ -1,8 +1,8 @@
-# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v4.0.0)
+# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v5.0.0)
 
 Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster: Helm chart `charts/crypto-ledger`, KEDA `ScaledObject` autoscaling of the audit worker on `settlement_queue`, Chaos Mesh `NetworkChaos`/`PodChaos`, ArgoCD GitOps sync, `pytest-bdd` + Page Object Model + Allure, and Azurite Blob Storage snapshot archival — all orchestrated through OpenTofu, ArgoCD GitOps and a single `make k8s-ci-pipeline` gate.
 
-> v4.0.0 — Transactional Outbox + OpenTelemetry/Tempo Tracing + Schemathesis Fuzzing + Outbox Chaos. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
+> v5.0.0 — Progressive Delivery (Argo Rollouts), Multi-Tenancy & Redis Lua Rate Limiting. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
 
 ## Quickstart
 
@@ -44,6 +44,12 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 | ArgoCD | http://localhost:8090 |
 | Headlamp | http://localhost:4466 |
 | Azurite (audit-snapshots) | http://localhost:10000/devstoreaccount1 |
+
+## v5.0.0 — Progressive Delivery + Multi-Tenancy + Redis Lua Rate Limiting
+
+- **Multi-Tenancy** (`app/models.py`, `app/main.py`, `app/ledger.py`, `app/alembic/versions/0001_add_tenant_id.py`): `tenant_id` (default `"default"`) on `Account`, `Transaction`, `LedgerEntry`, `OutboxEvent`; JWT claim `tenant_id`; tenant-scoped queries + BOLA.
+- **Redis Lua Rate Limiting** (`app/ratelimit.py`): atomic Redis `EVALSHA`/Lua fixed-window limiter, tenant-scoped, `X-RateLimit-*` headers + HTTP 429.
+- **Argo Rollouts** (`charts/crypto-ledger/templates/api.yaml`, `values.yaml`): `argoproj.io/v1alpha1` `Rollout` + `AnalysisTemplate` (Prometheus error-rate & p99) replacing standard `Deployment`; canary (20% → 50% → 80% → 100%) default, bluegreen configurable.
 
 ## v4.0.0 — Transactional Outbox + OTel/Tempo + Schemathesis Fuzzing
 
@@ -127,7 +133,7 @@ sequenceDiagram
 infra/      OpenTofu for kind cluster + namespace (k8s/) — v1 Docker Compose/HAProxy/Toxiproxy layer pruned in v3.1
 charts/     crypto-ledger Helm chart (values.yaml, templates, _helpers.tpl)
 chaos/      k6, chaos_controller, check_slos.sh, run_chaos.sh, k8s/ manifests
-app/        FastAPI ledger (Dockerfile, models.py, ledger.py, relay.py, tracing.py, main.py, ui.py, worker.py, storage.py)
+app/        FastAPI ledger (Dockerfile, models.py, ledger.py, relay.py, ratelimit.py, tracing.py, main.py, ui.py, worker.py, storage.py)
 scripts/    gitops_drill.sh, open_lab_urls.sh, k8s_chaos_suite.py, allure_sync.sh, build_html_report.py, write_pytest_summary.py, write_zap_report.py, run-night-shift.sh
 tests/      unit/, functional/, bdd/ (Gherkin + POM), fuzz/ (Schemathesis), ui/
 reports/    generated reports

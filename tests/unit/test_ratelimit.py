@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 
 import app.main as main_module
 from app.main import app
-from app.ratelimit import RateLimiter, LUA_SCRIPT
+from app.ratelimit import LUA_SCRIPT, RateLimiter
+
 
 def _secret():
     return main_module._jwt_secret()

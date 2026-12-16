@@ -2,11 +2,7 @@ import uuid
 
 from pytest_bdd import given, scenarios, then, when
 
-import uuid
-
-import jwt
-
-from tests.bdd.conftest import tok, SECRET
+from tests.bdd.conftest import tok
 
 scenarios("../features/secops_bola.feature")
 

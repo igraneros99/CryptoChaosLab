@@ -8,5 +8,5 @@
   Gate: `pytest tests/ -k ratelimit -q && ruff check app/ratelimit.py app/main.py`
 - [x] **V5-T4 — Argo Rollouts chart:** `argoproj.io/v1alpha1` `Rollout` + `AnalysisTemplate` (Prometheus error-rate & p99) in `charts/crypto-ledger/templates/`, `values.yaml` (canary default, bluegreen switch).
   Gate: `helm lint charts/crypto-ledger && kubectl --context kind-cryptochaoslab get rollout -n cryptochaoslab`
-- [ ] **V5-T5 — BDD/fuzz verification + docs gate:** `make test-all && make test-fuzz`; README/ARCHITECTURE_GUIDE sync.
+- [x] **V5-T5 — BDD/fuzz verification + docs gate:** `make test-all && make test-fuzz`; README/ARCHITECTURE_GUIDE sync.
   Gate: `make test-all && make test-fuzz && ruff check .`

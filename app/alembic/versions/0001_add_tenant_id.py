@@ -4,8 +4,8 @@ Revision ID: 0001_add_tenant_id
 Revises:
 Create Date: 2026-12-16
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy import inspect
 
 revision = "0001_add_tenant_id"
