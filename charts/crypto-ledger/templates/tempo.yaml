@@ -10,7 +10,7 @@ metadata:
 data:
   tempo.yaml: |
     server:
-      http_listen_address: 0.0.0.0:3200
+      http_listen_port: 3200
     distributor:
       receivers:
         otlp:
