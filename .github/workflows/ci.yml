@@ -169,20 +169,25 @@ jobs:
           kubectl apply -f gitops/argocd-app.yaml
           kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":[{"name":"sealedSecret.enabled","value":"false"}]}}}}'
           kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
-          for i in $(seq 1 45); do
+          for i in $(seq 1 40); do
             kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
-            INFO=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null || true)
+            SYNC=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || true)
+            HEALTH=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || true)
             MSG=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{range .status.conditions[*]}{.message} {end}{.status.operationState.message}' 2>/dev/null || true)
             PHASE=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.operationState.phase}' 2>/dev/null || true)
-            echo "sync poll $i: $INFO | phase=$PHASE | $MSG"
+            echo "sync poll $i: sync=$SYNC health=$HEALTH | phase=$PHASE | $MSG"
             if [ "$PHASE" = "Error" ] || [ "$PHASE" = "Failed" ]; then
               echo "Sync failed fast (phase=$PHASE)"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
             fi
-            echo "$INFO" | grep -q 'Synced Healthy' && exit 0
-            echo "$INFO" | grep -qE 'Synced|Progressing' && [ "$i" -ge 20 ] && echo "Synced (healthy pending in ephemeral cluster) - accepting" && exit 0
-            sleep 12
+            if [ "$SYNC" = "Synced" ]; then
+              if [ "$HEALTH" = "Healthy" ]; then exit 0; fi
+              if [ "$HEALTH" = "Progressing" ] && kubectl -n cryptochaoslab get deploy crypto-ledger-api >/dev/null 2>&1; then
+                echo "Synced + Progressing health with crypto-ledger-api present - accepting"; exit 0
+              fi
+            fi
+            sleep 10
           done
-          echo "Sync timeout after 45 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
+          echo "Sync timeout after 40 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
 
       - name: Run live ArgoCD Self-Heal & Prune drill
         run: bash scripts/gitops_drill.sh

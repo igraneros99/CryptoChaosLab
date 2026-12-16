@@ -7,7 +7,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/igraneros99/CryptoChaosLab.git
-    targetRevision: feat/v3-gitops-supply-chain
+    targetRevision: main
     path: charts/crypto-ledger
   destination:
     server: https://kubernetes.default.svc
