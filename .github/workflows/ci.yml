@@ -152,6 +152,12 @@ jobs:
           kind load docker-image cryptochaoslab/api:v4.0.0 --name cryptochaoslab
           kind load docker-image cryptochaoslab/worker:v4.0.0 --name cryptochaoslab
 
+      - name: Install Argo Rollouts controller
+        run: |
+          kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=120s
+
       - name: Sync charts/crypto-ledger via ArgoCD
         env:
           GITHUB_SHA: ${{ github.sha }}
@@ -181,7 +187,7 @@ jobs:
             fi
             if [ "$SYNC" = "Synced" ]; then
               if [ "$HEALTH" = "Healthy" ]; then exit 0; fi
-              if [ "$HEALTH" = "Progressing" ] && kubectl -n cryptochaoslab get deploy crypto-ledger-api >/dev/null 2>&1; then
+              if [ "$HEALTH" = "Progressing" ] && kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api >/dev/null 2>&1; then
                 echo "Synced + Progressing health with crypto-ledger-api present - accepting"; exit 0
               fi
             fi
@@ -201,10 +207,10 @@ jobs:
       - name: Start API port-forward
         run: |
           for i in $(seq 1 60); do
-            kubectl -n cryptochaoslab get deployment crypto-ledger-api > /dev/null 2>&1 && kubectl -n cryptochaoslab wait --for=condition=available --timeout=10s deployment/crypto-ledger-api && break
+            kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api > /dev/null 2>&1 && kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api -o jsonpath='{.status.availableReplicas}' | grep -qE "[1-9]" && break
             echo "waiting for api deployment ($i)"; sleep 5
           done
-          kubectl -n cryptochaoslab get deployment crypto-ledger-api
+          kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api
           for i in $(seq 1 30); do
             kubectl -n cryptochaoslab get svc crypto-ledger-api > /dev/null 2>&1 && break
             echo "waiting for svc/crypto-ledger-api ($i)"; sleep 5
@@ -237,7 +243,7 @@ jobs:
 
       - name: Assert SUM(amount) == 0 via ledger drift SQL
         run: |
-          kubectl --namespace cryptochaoslab exec deploy/crypto-ledger-api -- \
+          kubectl --namespace cryptochaoslab exec rollout.argoproj.io/crypto-ledger-api -- \
             python - <<'PY'
           import os
           from sqlalchemy import create_engine, text
@@ -263,10 +269,12 @@ jobs:
             echo "| Schemathesis fuzzing | see step logs |"
             echo "| SUM(amount) == 0 | see SUM step logs |"
             echo ""
-            echo "```mermaid"
-            echo "flowchart LR"
-            echo "  W0[Sync wave -1: Azurite/Redis/Sentinels] --> W-1[Wave 0: PgBouncer]"
-            echo "  W-1 --> W1[Wave 1: API/Worker/Outbox Relay]"
-            echo "  W1 --> W2[Wave 2: Grafana/Tempo/Prometheus]"
-            echo "```"
+            echo '```mermaid'
+            echo 'flowchart LR'
+            echo '  W0[Sync wave -1: Azurite/Redis/Sentinels] --> W-1[Wave 0: PgBouncer]'
+            echo '  W-1 --> W1[Wave 1: API/Worker/Outbox Relay]'
+            echo '  W1 --> W2[Wave 2: Grafana/Tempo/Prometheus]'
+            echo '```'
+            echo ''
+            echo 'status: ${{ job.status }}'
           } >> "$GITHUB_STEP_SUMMARY"

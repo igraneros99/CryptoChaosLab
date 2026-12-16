@@ -22,16 +22,16 @@ refresh_sync() {
 # ---- 1. Self-heal proof ----
 note "1. Self-heal proof (scale api to 0 -> ArgoCD restores)"
 for i in $(seq 1 30); do
-  $K get deploy crypto-ledger-api >/dev/null 2>&1 && break
+  $K get rollout.argoproj.io/crypto-ledger-api >/dev/null 2>&1 && break
   echo "waiting for deploy crypto-ledger-api ($i)"; sleep 5
 done
-$K get deploy crypto-ledger-api >/dev/null 2>&1 || { echo "deploy crypto-ledger-api missing"; exit 1; }
-$K rollout status deploy/crypto-ledger-api --timeout=90s >/dev/null 2>&1 || true
-$K scale deploy/crypto-ledger-api --replicas=0 >/dev/null
+$K get rollout.argoproj.io/crypto-ledger-api >/dev/null 2>&1 || { echo "deploy crypto-ledger-api missing"; exit 1; }
+$K rollout status rollout.argoproj.io/crypto-ledger-api --timeout=90s >/dev/null 2>&1 || true
+$K scale rollout.argoproj.io/crypto-ledger-api --replicas=0 >/dev/null
 refresh_sync
 restored=0
 for i in $(seq 1 60); do
-  r=$($K get deploy crypto-ledger-api -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)
+  r=$($K get rollout.argoproj.io/crypto-ledger-api -o jsonpath='{.status.availableReplicas}' 2>/dev/null || echo 0)
   echo "poll $i: readyReplicas=$r"
   [ "${r:-0}" = "2" ] && { restored=1; break; }
   sleep 5
@@ -106,13 +106,13 @@ final_ok=0
 for i in $(seq 1 24); do
   st=$($A get application $APP -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null)
   echo "poll $i: $st"
-  ready=$($K get deploy crypto-ledger-api -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)
+  ready=$($K get rollout.argoproj.io/crypto-ledger-api -o jsonpath='{.status.availableReplicas}' 2>/dev/null || echo 0)
   if [[ "$st" == "Synced Healthy"* ]]; then final_ok=1; break; fi
   if [[ "$st" == "Synced Progressing"* && "${ready:-0}" == "2" ]]; then final_ok=1; break; fi
   sleep 5
 done
 status=$($A get application $APP -o jsonpath='{.status.sync.status} {.status.health.status}')
-ready=$($K get deploy crypto-ledger-api -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)
+ready=$($K get rollout.argoproj.io/crypto-ledger-api -o jsonpath='{.status.availableReplicas}' 2>/dev/null || echo 0)
 if [ "$final_ok" != "1" ]; then
   echo "diagnostics: api readyReplicas=$ready, app status=$status"
   $A get application $APP -o jsonpath='{.status.conditions}' 2>/dev/null || true; echo

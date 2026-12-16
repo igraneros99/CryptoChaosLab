@@ -28,8 +28,18 @@ _DEFAULT_WINDOW = 60
 class RateLimiter:
     def __init__(self, client=None, limit=None, window_seconds=None):
         self._client = client
-        self.limit = int(limit if limit is not None else os.getenv("RATE_LIMIT_LIMIT", _DEFAULT_LIMIT))
+        self._limit_override = int(limit) if limit is not None else None
         self.window_seconds = int(window_seconds if window_seconds is not None else os.getenv("RATE_LIMIT_WINDOW_SECONDS", _DEFAULT_WINDOW))
+
+    @property
+    def limit(self):
+        if self._limit_override is not None:
+            return self._limit_override
+        return int(os.getenv("RATE_LIMIT_LIMIT", _DEFAULT_LIMIT))
+
+    @limit.setter
+    def limit(self, value):
+        self._limit_override = int(value)
 
     def _redis(self):
         if self._client is not None:

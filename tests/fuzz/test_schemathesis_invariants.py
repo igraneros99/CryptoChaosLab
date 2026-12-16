@@ -22,9 +22,12 @@ from schemathesis import hook  # noqa: E402
 from schemathesis.openapi import from_asgi  # noqa: E402
 
 import app.main as main_app  # noqa: E402
+
+main_app._rate_limiter.limit = 10000
 from app.main import TestingSessionLocal  # noqa: E402
 from app.models import Account, AccountType, Asset, LedgerEntry  # noqa: E402
 
+os.environ["RATE_LIMIT_LIMIT"] = "10000"
 JWT_SECRET = os.getenv("JWT_SECRET", "dev-only-secret-change-me-0123456789abcdef0123456789")
 
 
