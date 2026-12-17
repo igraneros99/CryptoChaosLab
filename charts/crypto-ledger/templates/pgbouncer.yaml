@@ -43,8 +43,6 @@ spec:
           env:
             - name: DB_NAME
               value: {{ .Values.postgres.database | quote }}
-            - name: DB_POOL_MODE
-              value: transaction
             - name: DB_USER
               value: {{ .Values.postgres.user | quote }}
             - name: DB_PASSWORD
@@ -66,18 +64,8 @@ spec:
               value: "30"
             - name: SERVER_IDLE_TIMEOUT
               value: "30"
-            - name: DB_POOL_SIZE
-              value: "60"
-            - name: DB_DEFAULT_POOL_SIZE
-              value: "60"
             - name: AUTH_TYPE
               value: scram-sha-256
-            - name: DB_POOLING_MODE
-              value: transaction
-            - name: DB_MAX_CLIENT_CONN
-              value: "300"
-            - name: DB_QUERY_WAIT_TIMEOUT
-              value: "30"
           ports:
             - containerPort: 5432
           readinessProbe:

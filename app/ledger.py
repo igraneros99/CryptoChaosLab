@@ -95,6 +95,8 @@ def _resolve_fee_pool_id(session, asset, tenant_id):
     ).scalar_one_or_none()
     if row is not None:
         return row
+    if tenant_id == "default":
+        return None
     return session.execute(
         select(Account.id).where(
             Account.account_type == AccountType.FEE_POOL,
@@ -207,6 +209,11 @@ def _withdraw_locked(session, idempotency_key: str, account_id, amount: Decimal,
 
 
 def swap(session, idempotency_key: str, from_account_id, to_account_id, amount: Decimal,
+         fee_amount: Decimal | None = None, tenant_id: str = "default"):
+    with _LEDGER_LOCK:
+        return _swap_locked(session, idempotency_key, from_account_id, to_account_id, amount, fee_amount, tenant_id)
+
+def _swap_locked(session, idempotency_key: str, from_account_id, to_account_id, amount: Decimal,
          fee_amount: Decimal | None = None, tenant_id: str = "default"):
     if amount <= 0:
         raise LedgerError("amount must be positive")

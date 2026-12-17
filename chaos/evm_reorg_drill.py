@@ -60,6 +60,7 @@ def main():
 
 def _run(action, t0):
     if action == "reorg":
+        pre_block = rpc("eth_blockNumber", []).get("result")
         snap = rpc("evm_snapshot").get("result")
         blocks_mined = 0
         for _ in range(3):
@@ -67,12 +68,16 @@ def _run(action, t0):
             if "result" in r:
                 blocks_mined += 1
         revert = rpc("evm_revert", [snap]).get("result")
+        post_block = rpc("eth_blockNumber", []).get("result")
         duration_ms = (time.time() - t0) * 1000.0
-        print(f"[evm-reorg] snapshot={snap} mined={blocks_mined} revert={revert}")
-        status = "PASS" if revert else "FAIL"
+        print(f"[evm-reorg] pre={pre_block} snapshot={snap} mined={blocks_mined} revert={revert} post={post_block}")
+        reverted_ok = revert and post_block == pre_block
+        status = "PASS" if reverted_ok else "FAIL"
         append_timeline("evm-reorg", "reorg", f"snapshot={snap} mined={blocks_mined} revert={revert}",
                         duration_ms=duration_ms, status=status)
-        sys.exit(0 if revert else 1)
+        if not reverted_ok:
+            raise RuntimeError(f"expected post-revert block {pre_block}, got {post_block}")
+        sys.exit(0)
     elif action == "rpc-fault":
         try:
             bad = rpc("nonexistent_method", [])

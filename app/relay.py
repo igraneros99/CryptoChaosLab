@@ -18,7 +18,7 @@ from app.tracing import extract_context, tracer
 
 REDIS_HOST = os.getenv("REDIS_HOST", "127.0.0.1")
 REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
-QUEUE = os.getenv("OUTBOX_QUEUE", "settlement_queue")
+QUEUE = os.getenv("SETTLEMENT_QUEUE", "settlement_queue")
 BACKOFF_BASE_SECONDS = float(os.getenv("OUTBOX_BACKOFF_BASE", "1.0"))
 BACKOFF_MAX_SECONDS = float(os.getenv("OUTBOX_BACKOFF_MAX", "60.0"))
 

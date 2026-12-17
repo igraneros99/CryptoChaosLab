@@ -107,7 +107,7 @@ spec:
               mountPath: /srv/chaos/out
           env:
             - name: AZURE_STORAGE_ENDPOINT
-              value: "http://crypto-ledger-azurite:10000/devstoreaccount1"
+              value: {{ .Values.app.azureStorageEndpoint | quote }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -122,6 +122,10 @@ spec:
             {{- if .Values.evm.enabled }}
             - name: EVM_RPC_URL
               value: {{ .Values.evm.rpcUrl | quote }}
+            {{- end }}
+            {{- if .Values.evm.ledgerVaultAddress }}
+            - name: LEDGER_VAULT_ADDRESS
+              value: {{ .Values.evm.ledgerVaultAddress | quote }}
             {{- end }}
             - name: OTEL_SERVICE_NAME
               value: "crypto-ledger-api"

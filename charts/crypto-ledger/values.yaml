@@ -85,3 +85,5 @@ evm:
   image: ghcr.io/foundry-rs/foundry:latest
   servicePort: 8545
   rpcUrl: http://crypto-ledger-evm:8545
+  ledgerVaultAddress: ""
+  evmAccount: ""

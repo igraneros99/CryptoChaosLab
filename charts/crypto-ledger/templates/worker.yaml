@@ -54,6 +54,14 @@ spec:
             - name: EVM_RPC_URL
               value: {{ .Values.evm.rpcUrl | quote }}
             {{- end }}
+            {{- if .Values.evm.ledgerVaultAddress }}
+            - name: LEDGER_VAULT_ADDRESS
+              value: {{ .Values.evm.ledgerVaultAddress | quote }}
+            {{- end }}
+            {{- if .Values.evm.evmAccount }}
+            - name: EVM_ACCOUNT
+              value: {{ .Values.evm.evmAccount | quote }}
+            {{- end }}
             - name: OTEL_SERVICE_NAME
               value: "crypto-ledger-worker"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
