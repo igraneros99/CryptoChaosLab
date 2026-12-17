@@ -107,3 +107,58 @@ def test_client_deploy_and_calls():
     assert client.withdraw("0xabc", 5 * 10**18) == "0xtx_contract.withdraw"
     assert client.settle("alice", "k1", 10**18) == "0xtx_contract.settle"
     assert client.settled("alice", "k1", "0xDEADbeef") is True
+
+
+import os
+
+_RPC = os.getenv("EVM_RPC_URL", "").strip()
+_LIVE = pytest.mark.skipif(not _RPC, reason="EVM_RPC_URL not set")
+
+
+@_LIVE
+def test_live_anvil_deploy_deposit_settle_reorg():
+    import json as _json
+    import urllib.request as _ur
+
+    from app.onchain import LedgerVaultClient
+
+    def _rpc(method, params=None):
+        payload = _json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or []}).encode()
+        req = _ur.Request(_RPC, data=payload, headers={"Content-Type": "application/json"})
+        with _ur.urlopen(req, timeout=10) as r:
+            return _json.loads(r.read())
+
+    def _rpc_result(method, params=None):
+        body = _rpc(method, params)
+        if "error" in body:
+            raise RuntimeError(body["error"].get("message", "rpc error"))
+        return body["result"]
+
+    client = LedgerVaultClient(_RPC, account=None, auto_deploy=True)
+    addr = client.resolve_contract_address()
+    assert addr.startswith("0x")
+
+    owner = "live-test-" + os.urandom(4).hex()
+    idem = "settle-1"
+    tx_hash = client.deposit(owner, idem, 10**18)
+    assert isinstance(tx_hash, str) and tx_hash.startswith("0x")
+
+    st = LedgerVaultClient(_RPC, contract_address=addr, auto_deploy=False)
+    assert st.settled(owner, idem) is False
+    st.settle(owner, idem, 10**18)
+    assert st.settled(owner, idem) is True
+
+    import pytest as _pytest
+    from web3.exceptions import ContractLogicError
+    with _pytest.raises(ContractLogicError):
+        st.settle(owner, idem, 10**18)
+
+    # snapshot -> mine 3 -> revert
+    snap = int(_rpc_result("evm_snapshot"))
+    for _ in range(3):
+        _rpc_result("anvil_mine")
+    _rpc_result("evm_revert", [hex(snap)])
+
+    # state still queryable after revert
+    assert st.vault_balance() >= 0
+    assert st.vault_state()["contract_address"] == addr

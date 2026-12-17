@@ -2,7 +2,7 @@
 
 Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster: Helm chart `charts/crypto-ledger`, KEDA `ScaledObject` autoscaling of the audit worker on `settlement_queue`, Chaos Mesh `NetworkChaos`/`PodChaos`, ArgoCD GitOps sync, `pytest-bdd` + Page Object Model + Allure, and Azurite Blob Storage snapshot archival — all orchestrated through OpenTofu, ArgoCD GitOps and a single `make k8s-ci-pipeline` gate.
 
-> v6.0.0 — On-Chain Settlement & Reorg (local EVM vault + reconciliation watcher). See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state. See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
+> v6.0.0 — On-Chain Settlement & Reorg (local EVM vault + reconciliation watcher). See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
 
 ## Quickstart
 

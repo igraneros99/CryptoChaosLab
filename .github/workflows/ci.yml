@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest helm
+      - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest
       - run: ruff check .
       - run: make test-all
       - run: make test-fuzz
@@ -259,6 +259,46 @@ jobs:
               total = conn.execute(text("SELECT COALESCE(SUM(amount), 0) FROM ledger_entries")).scalar()
               print(f"SUM(amount) = {total}")
               assert abs(float(total)) < 1e-9, f"Double-entry invariant violated: SUM(amount)={total}"
+          PY
+
+      - name: Wait for crypto-ledger-evm (Anvil) deployment
+        run: |
+          for i in $(seq 1 30); do
+            AVAIL=$(kubectl -n cryptochaoslab get deployment crypto-ledger-evm -o jsonpath='{.status.availableReplicas}' 2>/dev/null || true)
+            echo "evm poll $i: available=$AVAIL"
+            [ -n "$AVAIL" ] && [ "$AVAIL" != "0" ] && exit 0
+            sleep 10
+          done
+          echo "crypto-ledger-evm not available"; kubectl -n cryptochaoslab get deployment crypto-ledger-evm -o wide; exit 1
+
+      - name: Port-forward Anvil + run live onchain/reconcile tests
+        env:
+          EVM_RPC_URL: http://127.0.0.1:8545
+          SECOPS_JWT_SECRET: ephemeral-ci-jwt-secret-change-me
+          PYTHONPATH: .
+        run: |
+          kubectl -n cryptochaoslab port-forward svc/crypto-ledger-evm 8545:8545 > /tmp/evm-pf.log 2>&1 &
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' http://127.0.0.1:8545 || true)
+            echo "evm poll $i: $code"
+            [ "$code" = "200" ] && break
+            sleep 5
+          done
+          pytest tests/test_onchain.py tests/test_reconcile.py -q
+
+      - name: Assert reconcile/onchain returns drift "0"
+        env:
+          API_BASE_URL: http://127.0.0.1:8088
+          SECOPS_JWT_SECRET: ephemeral-ci-jwt-secret-change-me
+        run: |
+          TOKEN=$(python -c "import jwt,datetime; print(jwt.encode({'sub':'ci-user','tenant_id':'default','exp':int(datetime.datetime.now(datetime.timezone.utc).timestamp())+300}, 'ephemeral-ci-jwt-secret-change-me', algorithm='HS256'))")
+          BODY=$(curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8088/v1/reconcile/onchain)
+          echo "reconcile response: $BODY"
+          python - "$BODY" <<'PY'
+          import json, sys
+          d = json.loads(sys.argv[1])
+          assert d['onchain_drift'] == '0', f'unexpected drift: {d}'
+          print('drift=0 OK')
           PY
 
       - name: Write ephemeral cluster validation summary

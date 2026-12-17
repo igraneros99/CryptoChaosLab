@@ -32,6 +32,7 @@ from tests.helpers import make_jwt
 @_pytest.fixture(autouse=True)
 def _rebind():
     os.environ["JWT_SECRET"] = "reconcile-secret"
+    os.environ["DATABASE_URL"] = f"sqlite:///{tmp}/test.db"
     main_module.rebind_engine(os.environ["DATABASE_URL"])
     from app import worker as worker_mod
     worker_mod.rebind_engine(os.environ["DATABASE_URL"])

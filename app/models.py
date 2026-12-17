@@ -143,4 +143,5 @@ class OnChainSettlement(Base):
     status = Column(String(32), nullable=False, default="PENDING")  # PENDING/SETTLED/FAILED
     tenant_id = Column(String(255), nullable=False, default="default", server_default="default", index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
     settled_at = Column(DateTime(timezone=True), nullable=True)

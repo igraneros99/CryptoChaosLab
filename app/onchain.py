@@ -6,6 +6,7 @@ zero Foundry/solc download. Key derivation is owner- and idempotency-key-scoped.
 from __future__ import annotations
 
 import json
+import os
 
 from web3 import Web3
 from web3.providers import HTTPProvider
@@ -36,32 +37,99 @@ SETTLED_TOPIC = event_topic("Settled", ["bytes32", "uint256", "uint256", "uint25
 
 
 class LedgerVaultClient:
-    def __init__(self, rpc_url: str, account: str | None = None, w3: Web3 | None = None):
+    """EVM client for the LedgerVault contract.
+
+    The deployed contract address is resolved in this order:
+      1. constructor ``contract_address``
+      2. ``LEDGER_VAULT_ADDRESS`` environment variable
+      3. auto-deploy of LedgerVault on first connect (cached)
+    """
+
+    def __init__(self, rpc_url: str, account: str | None = None, w3: Web3 | None = None,
+                 contract_address: str | None = None, auto_deploy: bool = True):
         self.rpc_url = rpc_url
         self.account = account
+        self.w3_override = w3
         self._w3 = w3 or Web3(HTTPProvider(rpc_url))
+        self._explicit_address = contract_address or os.getenv("LEDGER_VAULT_ADDRESS") or None
+        self._auto_deploy = auto_deploy
+        self._cached_address = self._explicit_address
 
+    # -- contract address resolution -------------------------------------
+    def resolve_contract_address(self) -> str:
+        if self._cached_address:
+            return self._cached_address
+        if self._explicit_address:
+            self._cached_address = self._explicit_address
+            return self._cached_address
+        if self._auto_deploy:
+            self._cached_address = self.deploy()
+            return self._cached_address
+        raise RuntimeError("contract address not set and auto_deploy disabled")
+
+    @property
+    def contract_address(self) -> str:
+        return self.resolve_contract_address()
+
+    # -- contracts --------------------------------------------------------
     def deploy(self, gas: int = 2_000_000) -> str:
         contract = self._w3.eth.contract(abi=CONTRACT_ABI, bytecode=CONTRACT_BYTECODE)
         tx = contract.constructor().transact({"from": self.account, "gas": gas})
         receipt = self._w3.eth.wait_for_transaction_receipt(tx, timeout=120)
-        return receipt.contractAddress if hasattr(receipt, "contractAddress") else receipt["contractAddress"]
+        addr = receipt.contractAddress if hasattr(receipt, "contractAddress") else receipt["contractAddress"]
+        self._cached_address = addr
+        return addr
 
-    def deposit(self, owner: str, idempotency_key: str, value_wei: int) -> str:
+    def _contract(self, address: str | None = None):
+        addr = address or self.resolve_contract_address()
+        return self._w3.eth.contract(address=addr, abi=CONTRACT_ABI)
+
+    # -- idempotent ops ---------------------------------------------------
+    def deposit(self, owner: str, idempotency_key: str, value_wei: int, address: str | None = None) -> str:
         key = derive_key(owner, idempotency_key)
-        contract = self._w3.eth.contract(abi=CONTRACT_ABI)
+        contract = self._contract(address)
         return contract.functions.deposit(key).transact({"from": self.account, "value": value_wei})
 
-    def withdraw(self, key: str, amount_wei: int) -> str:
-        contract = self._w3.eth.contract(abi=CONTRACT_ABI)
+    def withdraw(self, key: str, amount_wei: int, address: str | None = None) -> str:
+        contract = self._contract(address)
         return contract.functions.withdraw(key, amount_wei).transact({"from": self.account})
 
-    def settle(self, owner: str, idempotency_key: str, amount_wei: int) -> str:
+    def settle(self, owner: str, idempotency_key: str, amount_wei: int, address: str | None = None) -> str:
         key = derive_key(owner, idempotency_key)
-        contract = self._w3.eth.contract(abi=CONTRACT_ABI)
+        contract = self._contract(address)
         return contract.functions.settle(key, amount_wei).transact({"from": self.account})
 
-    def settled(self, owner: str, idempotency_key: str, address: str) -> bool:
+    def settled(self, owner: str, idempotency_key: str, address: str | None = None) -> bool:
         key = derive_key(owner, idempotency_key)
-        contract = self._w3.eth.contract(address=address, abi=CONTRACT_ABI)
+        contract = self._contract(address)
         return bool(contract.functions.settled(key).call())
+
+    # -- state reads ------------------------------------------------------
+    def vault_balance(self, address: str | None = None) -> int:
+        """Actual ETH vault balance (totalDeposited - totalWithdrawn semantics via chain balance)."""
+        addr = address or self.resolve_contract_address()
+        return int(self._w3.eth.get_balance(addr))
+
+    def total_deposited(self, address: str | None = None) -> int:
+        return int(self._contract(address).functions.totalDeposited().call())
+
+    def total_withdrawn(self, address: str | None = None) -> int:
+        return int(self._contract(address).functions.totalWithdrawn().call())
+
+    def vault_state(self, address: str | None = None) -> dict:
+        """Read real chain state via JSON-RPC. Returns raw wei amounts."""
+        addr = address or self.resolve_contract_address()
+        return {
+            "contract_address": addr,
+            "total_deposited_wei": self.total_deposited(addr),
+            "total_withdrawn_wei": self.total_withdrawn(addr),
+            "vault_balance_wei": int(self._w3.eth.get_balance(addr)),
+            "block_number": int(self._w3.eth.block_number),
+        }
+
+
+def get_onchain_state(rpc_url: str, account: str | None = None, address: str | None = None,
+                      w3: Web3 | None = None, auto_deploy: bool = True) -> dict:
+    """Convenience helper: query real on-chain vault state via JSON-RPC."""
+    return LedgerVaultClient(rpc_url, account=account, w3=w3,
+                             contract_address=address, auto_deploy=auto_deploy).vault_state()

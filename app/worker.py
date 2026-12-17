@@ -162,8 +162,9 @@ def settle_onchain_tx(tx_id, client=None):
         row = conn.execute(_text("SELECT id FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
         if not row:
             return {"tx_id": tx_id, "status": "NOT_FOUND"}
-        txn_row = conn.execute(_text("SELECT idempotency_key FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
+        txn_row = conn.execute(_text("SELECT idempotency_key, tenant_id FROM journal_transactions WHERE id=:id"), {"id": tx_id}).first()
         idem = txn_row[0]
+        tenant_id = txn_row[1] if txn_row and txn_row[1] else "default"
         entries = conn.execute(_text("SELECT amount FROM ledger_entries WHERE tx_id=:id"), {"id": tx_id}).fetchall()
         if not entries:
             return {"tx_id": tx_id, "status": "NO_ENTRIES"}
@@ -203,10 +204,63 @@ def settle_onchain_tx(tx_id, client=None):
         import uuid as _uuid
         from datetime import UTC, datetime
         conn.execute(
-            _text("INSERT INTO onchain_settlements (id, tx_id, owner_id, idempotency_key, amount_wei, tx_hash, block_number, confirmations, status, tenant_id, created_at, settled_at) VALUES (:id, :tx_id, :owner_id, :idem, :amount_wei, :tx_hash, :block_number, :confirmations, :status, 'default', :created_at, :settled_at)"),
-            {"id": str(_uuid.uuid4()), "tx_id": tx_id, "owner_id": owner, "idem": idem, "amount_wei": amount_wei, "tx_hash": tx_hash, "block_number": block_number, "confirmations": confirmations, "status": status, "created_at": datetime.now(UTC), "settled_at": datetime.now(UTC) if status == "SETTLED" else None},
+            _text("INSERT INTO onchain_settlements (id, tx_id, owner_id, idempotency_key, amount_wei, tx_hash, block_number, confirmations, status, tenant_id, created_at, updated_at, settled_at) VALUES (:id, :tx_id, :owner_id, :idem, :amount_wei, :tx_hash, :block_number, :confirmations, :status, :tenant_id, :created_at, :updated_at, :settled_at)"),
+            {"id": str(_uuid.uuid4()), "tx_id": tx_id, "owner_id": owner, "idem": idem, "amount_wei": amount_wei, "tx_hash": tx_hash, "block_number": block_number, "confirmations": confirmations, "status": status, "tenant_id": tenant_id, "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC), "settled_at": datetime.now(UTC) if status == "SETTLED" else None},
         )
         return {"tx_id": tx_id, "status": status, "amount_wei": amount_wei, "tx_hash": tx_hash}
+
+
+
+
+def refresh_settlements_with_chain(client=None, tenant_id=None):
+    """Refresh onchain_settlements rows from live chain state.
+
+    Updates confirmations per receipt, and marks settlements whose block was
+    orphaned by a reorg (tx_hash not found / wrong block) as REORG_PENDING.
+    """
+    from datetime import UTC, datetime
+
+    from sqlalchemy import text as _text
+    client = client or _onchain_client()
+    updated = 0
+    with engine.begin() as conn:
+        q = "SELECT id, tx_id, tx_hash, block_number, confirmations, status, tenant_id FROM onchain_settlements"
+        params = {}
+        if tenant_id:
+            q += " WHERE tenant_id = :tenant_id"
+            params["tenant_id"] = tenant_id
+        rows = conn.execute(_text(q), params).fetchall()
+        if client is None:
+            for r in rows:
+                conn.execute(_text("UPDATE onchain_settlements SET updated_at=:u WHERE id=:id"),
+                             {"u": datetime.now(UTC), "id": r[0]})
+            return {"updated": len(rows), "mode": "SKIPPED"}
+        latest = int(client._w3.eth.block_number)
+        for r in rows:
+            _id, tx_id, tx_hash, block_number, confirmations, status, tid = r
+            new_conf = confirmations or 0
+            new_status = status
+            orphaned = False
+            if tx_hash:
+                try:
+                    receipt = client._w3.eth.get_transaction_receipt(tx_hash)
+                    if not receipt:
+                        orphaned = True
+                    else:
+                        receipt_block = receipt.blockNumber if hasattr(receipt, "blockNumber") else receipt["blockNumber"]
+                        if block_number is not None and int(receipt_block) != int(block_number):
+                            orphaned = True
+                        new_conf = max(0, latest - int(receipt_block) + 1)
+                except Exception:
+                    orphaned = True
+            if orphaned:
+                new_status = "REORG_PENDING"
+            elif new_conf and status != "SETTLED":
+                new_status = "SETTLED"
+            conn.execute(_text("UPDATE onchain_settlements SET confirmations=:c, status=:s, updated_at=:u WHERE id=:id"),
+                         {"c": new_conf, "s": new_status, "u": datetime.now(UTC), "id": _id})
+            updated += 1
+        return {"updated": updated, "mode": "LIVE"}
 
 
 def archive_batch(tx_id, result):
