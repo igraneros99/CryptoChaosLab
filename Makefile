@@ -11,6 +11,11 @@ gitops-drill:
 
 # ---- Cluster bring-up / tear-down ----
 
+up: k8s-up
+	@echo "Cluster bring-up complete (alias for k8s-up)"
+
+.PHONY: up
+
 k8s-up:
 	cd infra/k8s && tofu init && tofu apply -auto-approve
 	kubectl --context kind-cryptochaoslab create namespace cryptochaoslab --dry-run=client -o yaml | kubectl --context kind-cryptochaoslab apply -f -
