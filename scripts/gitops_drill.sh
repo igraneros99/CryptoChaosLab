@@ -26,7 +26,7 @@ for i in $(seq 1 30); do
   echo "waiting for deploy crypto-ledger-api ($i)"; sleep 5
 done
 $K get rollout.argoproj.io/crypto-ledger-api >/dev/null 2>&1 || { echo "deploy crypto-ledger-api missing"; exit 1; }
-$K rollout status rollout.argoproj.io/crypto-ledger-api --timeout=90s >/dev/null || { echo "rollout status timed out"; exit 1; }
+for i in $(seq 1 30); do ph=$($K get rollout.argoproj.io/crypto-ledger-api -o jsonpath="{.status.phase}" 2>/dev/null || true); [ "$ph" = "Healthy" ] && break; sleep 5; done; [ "$ph" = "Healthy" ] || { echo "rollout status timed out (phase=$ph)"; exit 1; }
 $K scale rollout.argoproj.io/crypto-ledger-api --replicas=0 >/dev/null
 refresh_sync
 restored=0
