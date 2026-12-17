@@ -3,3 +3,4 @@
 - [PASS] (867s) - [ ] **V7-T1** — Offensive SecOps ("Blackhat QA") suite (`tests/secops/test_blackhat_suite.py`: JWT confusion `alg:none`/`RS256->HS256`, replay attacks, cross-tenant IDOR, malformed payload fuzzing).
 - [PASS] (1315s) - [ ] **V7-T2** — Extreme concurrency spike (`tests/functional/test_100_spike.py` + `chaos/k6_spike.js`: 100 concurrent identical requests against same balance/nonce, zero double-spend, `SUM(amount) == 0`).
 - [PASS] (203s) - [ ] **V7-T3** — Kyverno / OPA Gatekeeper + Cosign image-verification policies (`gitops/policies/` + negative manifest test fixtures + validation script `scripts/check_policies.py`).
+- [PASS] (981s) - [ ] **V7-T4** — Authenticated OWASP ZAP scan wrapper (`chaos/zap_scan.sh`) + OpenAPI security assertions + `.github/workflows/gameday.yml` (`workflow_dispatch`).

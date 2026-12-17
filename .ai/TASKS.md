@@ -8,7 +8,7 @@
   Gate: `python3 scripts/check_policies.py`
 - [x] **V7-T4** — Authenticated OWASP ZAP scan wrapper (`chaos/zap_scan.sh`) + OpenAPI security assertions + `.github/workflows/gameday.yml` (`workflow_dispatch`).
   Gate: `bash -n chaos/zap_scan.sh && .venv/bin/ruff check .`
-- [ ] **V7-T5** — Automated GameDay orchestrator (`scripts/gameday.py`, `make gameday`) producing Resilience Scorecard (`chaos/out/gameday_scorecard.json` & `.md`: RTO, RPO, error rate, `SUM(amount) == 0`, `onchain_drift == 0`).
+- [x] **V7-T5** — Automated GameDay orchestrator (`scripts/gameday.py`, `make gameday`) producing Resilience Scorecard (`chaos/out/gameday_scorecard.json` & `.md`: RTO, RPO, error rate, `SUM(amount) == 0`, `onchain_drift == 0`).
   Gate: `python3 scripts/gameday.py --dry-run`
 - [ ] **V7-T6** — Full gates (`make test-all && make test-fuzz && .venv/bin/ruff check . && helm lint charts/crypto-ledger`), `.github/workflows/ci.yml` sync, `README.md` / `ARCHITECTURE_GUIDE.md` update for v7.0.0.
   Gate: `make test-all`

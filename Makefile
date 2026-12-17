@@ -202,3 +202,10 @@ open-ui:
 	bash scripts/open_lab_urls.sh
 
 .PHONY: open-ui
+
+# ---- GameDay ----
+
+gameday:
+	python3 scripts/gameday.py
+
+.PHONY: gameday
