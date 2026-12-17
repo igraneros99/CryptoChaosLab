@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-privileged
+  annotations:
+    policy-checker.io/expected-violation: privileged
+    cosign.sigstore.dev/signature: "verified"
+spec:
+  hostNetwork: false
+  hostPID: false
+  containers:
+    - name: app
+      image: cryptochaoslab/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+      securityContext:
+        privileged: true
+        runAsNonRoot: true

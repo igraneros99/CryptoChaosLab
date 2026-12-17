@@ -1,0 +1,24 @@
+apiVersion: templates.gatekeeper.sh/v1beta1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequiredsecuritycontext
+spec:
+  crd:
+    spec:
+      names:
+        kind: RequiredSecurityContext
+        kindspaced: true
+      validation:
+        failureAction: deny
+      enforcementAction: deny
+      match:
+        kinds: ["Pod"]
+  targets:
+    - target: admission
+      rego: |
+        package gatekeeper
+        violations[{"msg": msg}] {
+          container := input.review.transformed.spec.containers[_]
+          container.securityContext.privileged == true
+          msg := sprintf("Container %s is privileged", [container.name])
+        }

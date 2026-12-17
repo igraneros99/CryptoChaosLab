@@ -1,3 +1,4 @@
+import os
 from decimal import Decimal
 
 import pytest
@@ -9,6 +10,9 @@ from app.models import Account, AccountType, Asset
 
 @pytest.fixture(scope="session", autouse=True)
 def ensure_fee_pool_balances():
+    import app.main as main_module
+    if os.environ.get("DATABASE_URL"):
+        main_module.rebind_engine(os.environ["DATABASE_URL"])
     db = ui._session()
     try:
         for a in Asset:

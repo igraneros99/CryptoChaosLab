@@ -6,7 +6,8 @@ from decimal import Decimal
 
 import jwt
 import redis
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Security
+from fastapi.security import HTTPBearer
 from redis.sentinel import Sentinel
 
 JWT_ALGORITHM = "HS256"
@@ -71,7 +72,7 @@ def get_current_tenant(authorization: str | None = Header(None)):
     return get_current_payload(authorization).get("tenant_id", "default")
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -127,7 +128,51 @@ def get_db():
 
 init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-api"))
 
-app = FastAPI(title="Crypto Ledger API")
+_bearer_scheme = HTTPBearer(auto_error=False, description="HS256 JWT bearer token")
+_v1_dependencies = [Security(_bearer_scheme)]
+
+app = FastAPI(title="Crypto Ledger API", strict_content_type=False)
+
+
+_orig_openapi = app.openapi
+
+
+def _openapi_with_bearer():
+    spec = _orig_openapi()
+    spec.setdefault("components", {}).setdefault("securitySchemes", {})["HTTPBearer"] = {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "HS256 JWT",
+    }
+    return spec
+
+
+app.openapi = _openapi_with_bearer
+
+
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse as _JSONResponse
+
+
+def _sanitize_detail(obj):
+    if isinstance(obj, bytes):
+        return obj.decode("utf-8", errors="replace")
+    if isinstance(obj, float) and obj != obj:
+        return "NaN"
+    if isinstance(obj, Decimal):
+        return str(obj)
+    if isinstance(obj, dict):
+        return {k: _sanitize_detail(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_detail(v) for v in obj]
+    return obj
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(request, exc):
+    return _JSONResponse(status_code=422, content={"detail": _sanitize_detail(exc.errors())})
+
 
 @app.middleware("http")
 async def add_security_headers(request, call_next):
@@ -143,6 +188,7 @@ async def add_security_headers(request, call_next):
         "frame-ancestors 'none'"
     )
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -206,6 +252,12 @@ class AccountIn(BaseModel):
     account_type: str = "USER"
     balance: Decimal = Decimal(0)
 
+    @model_validator(mode="after")
+    def _balance_finite(self):
+        if not self.balance.is_finite():
+            raise ValueError("balance must be a finite number")
+        return self
+
 
 class AccountOut(BaseModel):
     id: uuid.UUID
@@ -222,6 +274,14 @@ class TxnIn(BaseModel):
     to_account_id: uuid.UUID | None = None
     amount: Decimal = Field(gt=0)
     fee_amount: Decimal | None = None
+
+    @model_validator(mode="after")
+    def _amounts_finite(self):
+        if not self.amount.is_finite():
+            raise ValueError("amount must be a finite number")
+        if self.fee_amount is not None and not self.fee_amount.is_finite():
+            raise ValueError("fee_amount must be a finite number")
+        return self
 
 
 class TxnOut(BaseModel):
@@ -267,7 +327,7 @@ def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-@app.post("/v1/accounts", status_code=201)
+@app.post("/v1/accounts", status_code=201, dependencies=_v1_dependencies)
 def create_account(payload: AccountIn, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
                    tenant_id: str = Depends(get_current_tenant)):
     if payload.owner_id != owner_id:
@@ -287,7 +347,7 @@ def create_account(payload: AccountIn, db: Session = Depends(get_db), owner_id: 
         raise HTTPException(400, str(e))
 
 
-@app.post("/v1/transactions")
+@app.post("/v1/transactions", dependencies=_v1_dependencies)
 def create_transaction(
     payload: TxnIn,
     idempotency_key: str = Header(alias="Idempotency-Key"),
@@ -349,7 +409,7 @@ def create_transaction(
         raise HTTPException(400, str(e))
 
 
-@app.get("/v1/accounts/{account_id}")
+@app.get("/v1/accounts/{account_id}", dependencies=_v1_dependencies)
 def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
                 tenant_id: str = Depends(get_current_tenant)):
     acct = db.get(Account, account_id)
@@ -360,7 +420,7 @@ def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: 
     return _acct_out(acct)
 
 
-@app.get("/v1/transactions/{tx_id}")
+@app.get("/v1/transactions/{tx_id}", dependencies=_v1_dependencies)
 def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
                     tenant_id: str = Depends(get_current_tenant)):
     txn = db.get(JournalTransaction, tx_id)
@@ -382,7 +442,7 @@ class ReconcileOut(BaseModel):
     settlement_count: int
 
 
-@app.get("/v1/reconcile/onchain", response_model=ReconcileOut)
+@app.get("/v1/reconcile/onchain", response_model=ReconcileOut, dependencies=_v1_dependencies)
 def reconcile_onchain(
     db: Session = Depends(get_db),
     owner_id: str = Depends(get_current_user),

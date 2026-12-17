@@ -1,0 +1,29 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-signed-images
+  annotations:
+    description: Images must be digest-pinned and carry a Cosign signature annotation.
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: image-must-be-digest-pinned
+      match:
+        resources:
+          kinds: ["Pod"]
+      validate:
+        message: "Image must be pinned to a digest (name@sha256:...)."
+        pattern:
+          spec:
+            containers:
+              - image: "*@sha256:*"
+    - name: image-must-carry-cosign-annotation
+      match:
+        resources:
+          kinds: ["Pod"]
+      validate:
+        message: "Image must carry cosign.sigstore.dev/signature annotation on the pod spec."
+        pattern:
+          metadata:
+            annotations:
+              "cosign.sigstore.dev/signature": "*"

@@ -1,18 +1,28 @@
-# CryptoChaosLab — v6.0.0 SPEC: On-Chain Settlement & Reorg
+# CryptoChaosLab v7.0.0 — Offensive SecOps & GameDay Orchestration
 
-## Goal
-Settle custody withdrawals on a local EVM node inside K8s, reconcile on-chain vault balance against off-chain ledger, and prove reorg/RPC-fault resilience.
+## Mission
+Zero-trust, adversarial blackhat QA + automated GameDay for the double-entry crypto custody ledger.
 
 ## Pillars
-1. **Local EVM node** — `charts/crypto-ledger/templates/evm.yaml`: `ghcr.io/foundry-rs/foundry:latest` running `anvil --host 0.0.0.0 --port 8545 --block-time 1`, sync-wave `"-1"`, ClusterIP Service `crypto-ledger-evm:8545`, gated by `.Values.evm.enabled`.
-2. **Solidity vault** — `contracts/LedgerVault.sol` (deposit/withdraw/settlement events + nonce/idempotency tracking), compiled via `web3`/`py-solc-x` or precompiled ABI+bytecode so CI needs zero Foundry download inside Python containers.
-3. **Reconciliation watcher** — `app/onchain.py` + `app/worker.py` integration: settle flagged/on-chain withdrawals, track `tx_hash`, `block_number`, `confirmations`; reconcile on-chain vault balance vs off-chain `ledger_entries` (`onchain_drift == 0`). Endpoint `/v1/reconcile/onchain` in `app/main.py`.
-4. **Chaos & BDD** — `chaos/evm_reorg_drill.py` + `tests/bdd/features/onchain_reorg.feature` using Anvil JSON-RPC (`evm_snapshot`/`evm_revert`/`anvil_mine`): simulate 3-block reorg; watcher detects orphaned block, marks settlement for re-broadcast/re-confirmation, preserves `SUM(amount) == 0` and zero double-spend.
 
-## Hard requirements
-- Double-entry: `SUM(entries.amount) == 0` throughout; DECIMAL(36,18) precision.
-- Strict JWT + BOLA; idempotency keys; owner-scoped queries.
-- Non-root containers; Secrets (no hardcoded creds); CPU/memory requests+limits; probes; PDB.
+### 1. Offensive SecOps — "Blackhat QA" (`tests/secops/test_blackhat_suite.py`)
+- Replay attacks: expired/reused nonces & idempotency keys across deposits/withdrawals/on-chain settlements.
+- JWT algorithm confusion (`alg: none`, RS256→HS256), signature tampering, expired `exp`, missing `sub`, cross-tenant privilege escalation / IDOR (`tenant_A` reading/mutating `tenant_B` accounts, transactions, `/v1/reconcile/onchain`).
+- Extreme concurrency: 100 identical concurrent requests (`tests/functional/test_100_spike.py` + `chaos/k6_spike.js`) against same balance/nonce — zero double-spend, `SUM(amount) == 0`.
+- Malformed JSON/payload fuzzing & boundary abuse (oversized bodies, negative/zero/NaN amounts, invalid UTF-8, deep nesting) — zero HTTP 5xx leaks.
+
+### 2. Kubernetes Policy-as-Code & Supply Chain (`gitops/policies/`)
+- Kyverno / OPA Gatekeeper policies: privileged containers blocked, `hostNetwork`/`hostPID` blocked, `runAsNonRoot: true`, unsigned images rejected (Cosign signature verification).
+- Negative manifest fixtures in `gitops/policies/tests/`; validation via `kyverno test` or policy YAML schema check (`scripts/check_policies.py`).
+
+### 3. Active OWASP ZAP Scan (`chaos/zap_scan.sh`)
+- Authenticated baseline/active scan wrapper against `crypto-ledger-api` OpenAPI schema.
+- Machine-readable JSON/HTML report under `chaos/out/`.
+
+### 4. Automated GameDay Orchestrator (`scripts/gameday.py`, `make gameday`, `.github/workflows/gameday.yml` `workflow_dispatch`)
+- Orchestrates: k6 load spike + Chaos Mesh / pod kill + Anvil EVM 3-block reorg + Canary rollout probe + SecOps checks.
+- Generates structured **Resilience Scorecard** (JSON + Markdown): RTO, RPO, error rate under attack, `SUM(amount) == 0`, `onchain_drift == 0`, policy enforcement pass/fail.
 
 ## Gates
-`make test-all && make test-fuzz && ruff check . && helm lint charts/crypto-ledger`
+- `make test-all`, `make test-fuzz`, `ruff check .`, `helm lint charts/crypto-ledger`
+- `python3 scripts/check_policies.py`, `python3 scripts/gameday.py --dry-run`
