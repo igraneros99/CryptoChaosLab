@@ -27,8 +27,15 @@ HTML="$OUT_DIR/zap_report.html"
 JSON="$OUT_DIR/zap_report.json"
 
 echo "ZAP target: $TARGET (mode=$MODE)"
+case "$MODE" in
+  baseline) ZAP_SCRIPT="zap-baseline.py" ;;
+  active|full) ZAP_SCRIPT="zap-full-scan.py" ;;
+  api) ZAP_SCRIPT="zap-api-scan.py" ;;
+  *) echo "Unknown ZAP mode: $MODE"; exit 1 ;;
+esac
+
 docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
-  "zap-${MODE}.py" \
+  "$ZAP_SCRIPT" \
   -t "$TARGET" \
   -H "Authorization: Bearer $TOKEN" \
   -I \
