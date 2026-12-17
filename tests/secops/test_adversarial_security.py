@@ -74,6 +74,15 @@ def test_jwt_expired():
     assert r.status_code == 401, r.text
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def ensure_fee_pool():
+    headers = {"Authorization": f"Bearer {_tok("system")}"}
+    with _client() as c:
+        # best-effort: if a BTC FEE_POOL already exists this is a harmless duplicate
+        c.post("/v1/accounts", json={"owner_id": "system", "asset": "BTC", "account_type": "FEE_POOL", "balance": "100000"}, headers=headers)
+
+
 @_SKIP
 @pytest.mark.e2e
 def test_idempotency_replay_with_mutated_payload():
