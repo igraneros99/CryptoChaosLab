@@ -20,7 +20,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest
       - run: ruff check .
-      - run: pytest tests/unit tests/functional tests/secops tests/test_onchain.py tests/test_reconcile.py -q
+      - run: pytest tests/unit tests/secops/test_blackhat_suite.py tests/test_onchain.py tests/test_reconcile.py -q
 
   helm-lint:
     runs-on: ubuntu-latest

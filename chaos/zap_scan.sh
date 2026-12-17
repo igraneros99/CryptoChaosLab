@@ -4,7 +4,7 @@
 # header; emits machine-readable JSON/HTML reports under chaos/out/.
 set -euo pipefail
 
-TARGET="${ZAP_TARGET:-http://127.0.0.1:8080}"
+TARGET="${ZAP_TARGET:-http://127.0.0.1:8088}"
 MODE="${ZAP_MODE:-baseline}"   # baseline | active
 OUT_DIR="${ZAP_OUT_DIR:-chaos/out}"
 TOKEN_TTL="${ZAP_TOKEN_TTL:-3600}"

@@ -49,6 +49,25 @@ def _create_account(owner, balance, asset="BTC"):
     return res.json()["id"]
 
 
+
+def _assert_sum_zero(owner):
+    """Assert SUM(ledger_entries.amount) == 0 via SQL (live DB) or live reconcile drift."""
+    url = os.getenv("DATABASE_URL", "")
+    if url and not url.startswith("sqlite"):
+        try:
+            from sqlalchemy import create_engine, text
+            engine = create_engine(url)
+            with engine.connect() as conn:
+                total = conn.execute(text("SELECT COALESCE(SUM(amount), 0) FROM ledger_entries")).scalar()
+            assert abs(Decimal(str(total))) < Decimal("1e-9"), f"SUM(amount)={total}"
+            return
+        except Exception:
+            pass
+    with httpx.Client(base_url=BASE_URL, timeout=15.0) as client:
+        r = client.get("/v1/reconcile/onchain", headers={"Authorization": f"Bearer {_tok(owner)}"})
+        assert r.status_code == 200, r.text
+        assert r.json()["onchain_drift"] == "0", r.text
+
 @pytest.mark.e2e
 @pytest.mark.skipif(not stack_up() and not CI, reason="Live HAProxy/Postgres stack not running")
 def test_100_concurrent_identical_withdraw_zero_double_spend_e2e():
@@ -90,6 +109,8 @@ def test_100_concurrent_identical_withdraw_zero_double_spend_e2e():
         assert final.status_code == 200, final.text
         assert Decimal(str(final.json()["balance"])) == Decimal("99"), final.text
 
+    _assert_sum_zero(owner)
+
 
 @pytest.mark.e2e
 @pytest.mark.skipif(not stack_up() and not CI, reason="Live HAProxy/Postgres stack not running")
@@ -121,3 +142,5 @@ def test_100_spike_zero_double_spend_distinct_keys():
     with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
         final = client.get(f"/v1/accounts/{acct_id}", headers={"Authorization": f"Bearer {_tok(owner)}"})
         assert Decimal(str(final.json()["balance"])) == Decimal("0")
+
+    _assert_sum_zero(owner)
