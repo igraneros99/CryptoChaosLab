@@ -1,4 +1,4 @@
-# Architecture Guide — CryptoChaosLab (v7.0.0)
+# Architecture Guide — CryptoChaosLab (v7.3.0 (Final Release))
 
 Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite + Transactional Outbox + OpenTelemetry/Tempo + Schemathesis Fuzzing + Offensive SecOps + GameDay.
 
@@ -30,6 +30,11 @@ flowchart TB
   BROWSER --> ALLURE[Allure UI :5252]
   ARGO[ArgoCD :8090] -.GitOps sync.- NS
 ```
+
+## v7.3.0 — Final Packaging & Storytelling
+
+- Polished README and this guide to v7.3.0 (Final Release); verified ports (8088, 8545, 3000, 4318, 5252, 8090, 10000) and image tag v7.0.0 against `charts/crypto-ledger/values.yaml` and the `Makefile`.
+- `make up` alias for `k8s-up`; CI gates (`make test-all`, `make test-fuzz`, `ruff check .`, `helm lint charts/crypto-ledger`, `python3 scripts/check_policies.py`, `make gameday`) documented and verified.
 
 ## v7.0.0 — Offensive SecOps & GameDay Orchestration
 

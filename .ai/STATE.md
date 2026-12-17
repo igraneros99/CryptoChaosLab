@@ -1,16 +1,16 @@
-# Current State — CryptoChaosLab v7.0.0 (kickoff)
+# Current State — CryptoChaosLab v7.3.0 (final release)
 
-- **Current Phase:** v7.0.0 — Offensive SecOps & GameDay Orchestration
-- **Active Branch:** `feat/v7-secops-gameday`
-- **Archived:** v6.0.0 SPEC/TASKS/MORNING_REPORT -> `.ai/archive/v6.0.0/`
-- **Tagged:** `v6.0.0` on `main`
-- **Immediate Next Task:** `V7-T1` — Offensive SecOps suite (`tests/secops/test_blackhat_suite.py`)
+- **Current Phase:** v7.3.0 — Portfolio packaging & storytelling (FINAL)
+- **Active Branch:** `feat/v7.3-packaging`
+- **Archived:** v6.0.0 → `.ai/archive/v6.0.0/`
+- **Tagged:** `v6.0.0` on `main`; v7.0.0/v7.1.0/v7.2.0/v7.3.0 in `.ai/ROADMAP.md`
+- **Immediate Next Task:** merge `feat/v7.3-packaging` → `main`, tag `v7.3.0`
 
-## v7.0.0 Pillars
-1. Offensive SecOps ("Blackhat QA") suite
-2. Kubernetes Policy-as-Code & Supply Chain (`gitops/policies/`)
-3. Active OWASP ZAP Scan (`chaos/zap_scan.sh`)
-4. Automated GameDay Orchestrator (`scripts/gameday.py`, `make gameday`)
+## Completed
+- v7.0.0 — Offensive SecOps & GameDay (blackhat QA, policy-as-code, ZAP, gameday orchestrator)
+- v7.1.0 — Resilience scorecard / DR polish (scorecard JSON wired into README)
+- v7.2.0 — CI & release automation (`.github/workflows/ci.yml`, `gameday.yml`)
+- v7.3.0 — Packaging & storytelling: README/ARCHITECTURE_GUIDE refresh (v7.3.0 Final), `make up` alias, scorecard table, highlights v1–v7.3
 
 ## Gates
 - `make test-all`, `make test-fuzz`, `ruff check .`, `helm lint charts/crypto-ledger`
