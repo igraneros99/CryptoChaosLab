@@ -7,6 +7,7 @@ set -euo pipefail
 TARGET="${ZAP_TARGET:-http://127.0.0.1:8088}"
 MODE="${ZAP_MODE:-baseline}"   # baseline | active
 OUT_DIR="${ZAP_OUT_DIR:-chaos/out}"
+OUT_ABS="$(realpath -m "$OUT_DIR")"
 TOKEN_TTL="${ZAP_TOKEN_TTL:-3600}"
 JWT_SECRET="${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef0123456789}"
 export JWT_SECRET
@@ -34,12 +35,13 @@ case "$MODE" in
   *) echo "Unknown ZAP mode: $MODE"; exit 1 ;;
 esac
 
-docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
+docker run --rm --network host -v "$OUT_ABS:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
   "$ZAP_SCRIPT" \
   -t "$TARGET" \
   -z "-config replacer.full_list(0).description=auth -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=Bearer\ ${TOKEN}" \
   -I \
-  -r "$HTML" \
+  -r zap_report.html \
+  -J zap_report.json \
   | tee "$RAW"
 
 PYTHONPATH=. python3 scripts/write_zap_report.py
