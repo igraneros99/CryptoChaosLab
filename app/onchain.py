@@ -61,7 +61,6 @@ class LedgerVaultClient:
         self._auto_deploy = auto_deploy
         self._cached_address = self._explicit_address
 
-    # -- contract address resolution -------------------------------------
     def resolve_contract_address(self) -> str:
         if self._cached_address:
             return self._cached_address
@@ -77,7 +76,6 @@ class LedgerVaultClient:
     def contract_address(self) -> str:
         return self.resolve_contract_address()
 
-    # -- contracts --------------------------------------------------------
     def _send_and_wait(self, fn):
         tx = fn()
         self._w3.eth.wait_for_transaction_receipt(tx, timeout=120)
@@ -101,7 +99,6 @@ class LedgerVaultClient:
         addr = address or self.resolve_contract_address()
         return self._w3.eth.contract(address=addr, abi=CONTRACT_ABI)
 
-    # -- idempotent ops ---------------------------------------------------
     def deposit(self, owner: str, idempotency_key: str, value_wei: int, address: str | None = None) -> str:
         key = derive_key(owner, idempotency_key)
         contract = self._contract(address)
@@ -121,7 +118,6 @@ class LedgerVaultClient:
         contract = self._contract(address)
         return bool(contract.functions.settled(key).call())
 
-    # -- state reads ------------------------------------------------------
     def vault_balance(self, address: str | None = None) -> int:
         """Actual ETH vault balance (totalDeposited - totalWithdrawn semantics via chain balance)."""
         addr = address or self.resolve_contract_address()

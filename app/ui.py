@@ -324,7 +324,6 @@ def get_journal(owner_id: str = Query("alice"), db: Session = Depends(get_db)):
     return HTMLResponse(_journal_html(db, owner_id))
 
 
-# ---------- Phase A: Mission Control ----------
 import json
 import os
 from datetime import datetime

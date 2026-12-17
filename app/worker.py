@@ -1,5 +1,6 @@
 import json
 import os
+import signal
 import threading
 import time
 from decimal import Decimal
@@ -53,8 +54,6 @@ def _handle_signal(signum, frame):
     print(f"[worker] received signal {signum}; shutting down outbox relay")
     _relay_stop.set()
 
-
-import signal
 
 signal.signal(signal.SIGTERM, _handle_signal)
 signal.signal(signal.SIGINT, _handle_signal)
