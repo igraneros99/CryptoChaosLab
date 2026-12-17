@@ -15,7 +15,7 @@ from app.tracing import extract_context, init_tracing, tracer
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 _sentinel = None
 
-QUEUE = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")
+QUEUE = os.getenv("SETTLEMENT_QUEUE", "settlement_queue")
 ALIVE_FILE = os.getenv("WORKER_ALIVE_FILE", "/tmp/worker.alive")
 
 init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-worker"))

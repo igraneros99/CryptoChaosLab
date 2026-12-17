@@ -40,11 +40,11 @@ def ensure_fee_pools(db):
     created = False
     for a in Asset:
         existing = db.execute(
-            select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == a)
+            select(Account).where(Account.account_type == AccountType.FEE_POOL, Account.asset == a, Account.tenant_id == "default")
         ).scalars().first()
         if not existing:
             db.add(Account(id=uuid.uuid4(), owner_id="system", asset=a,
-                           account_type=AccountType.FEE_POOL, balance=FEE_POOL_SEED, version=0))
+                           account_type=AccountType.FEE_POOL, balance=FEE_POOL_SEED, version=0, tenant_id="default"))
             created = True
     if created:
         db.commit()

@@ -389,7 +389,7 @@ def create_transaction(
         else:
             raise ledger.LedgerError(f"unknown tx_type {tx_type}")
         payload_job = json.dumps({"tx_id": str(txn.id), "tx_type": tx_type, "owner_id": owner_id, "traceparent": current_traceparent()})
-        queue_name = os.getenv("SETTLEMENT_QUEUE", "settlement_jobs")
+        queue_name = os.getenv("SETTLEMENT_QUEUE", "settlement_queue")
         try:
             get_redis().rpush(queue_name, payload_job)
         except redis.RedisError:

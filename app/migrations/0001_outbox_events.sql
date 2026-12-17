@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS outbox_events (
     attempts INTEGER NOT NULL DEFAULT 0,
     next_retry_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    processed_at TIMESTAMPTZ
+    processed_at TIMESTAMPTZ,
+    tenant_id VARCHAR(64) NOT NULL DEFAULT 'default'
 );
 CREATE INDEX IF NOT EXISTS ix_outbox_events_status_retry ON outbox_events (status, next_retry_at);
 CREATE INDEX IF NOT EXISTS ix_outbox_events_aggregate_id ON outbox_events (aggregate_id);

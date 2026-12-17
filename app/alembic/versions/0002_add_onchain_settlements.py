@@ -13,23 +13,6 @@ down_revision = "0001_add_tenant_id"
 branch_labels = None
 depends_on = None
 
-COLUMNS = [
-    ("id", sa.UUID(), False),
-    ("tx_id", sa.UUID(), False),
-    ("owner_id", sa.String(255), False),
-    ("idempotency_key", sa.String(255), False),
-    ("amount_wei", sa.Numeric(78, 0), False),
-    ("tx_hash", sa.String(255), True),
-    ("block_number", sa.Integer(), True),
-    ("confirmations", sa.Integer(), False),
-    ("status", sa.String(32), False),
-    ("tenant_id", sa.String(255), False),
-    ("created_at", sa.DateTime(timezone=True), False),
-    ("updated_at", sa.DateTime(timezone=True), True),
-    ("settled_at", sa.DateTime(timezone=True), True),
-]
-
-
 def upgrade():
     bind = op.get_bind()
     insp = inspect(bind)
@@ -48,16 +31,17 @@ def upgrade():
             sa.Column("status", sa.String(32), nullable=False, server_default="PENDING"),
             sa.Column("tenant_id", sa.String(255), nullable=False, server_default="default"),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True),
             sa.PrimaryKeyConstraint("id"),
         )
         op.create_index("ix_onchain_settlements_tx_id", "onchain_settlements", ["tx_id"], unique=True)
         op.create_index("ix_onchain_settlements_tenant_id", "onchain_settlements", ["tenant_id"])
+        op.create_index("ix_onchain_settlements_owner", "onchain_settlements", ["owner_id"])
     else:
         cols = [c["name"] for c in insp.get_columns("onchain_settlements")]
         if "updated_at" not in cols:
-            op.add_column("onchain_settlements", sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True))
+            op.add_column("onchain_settlements", sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False))
 
 
 def downgrade():

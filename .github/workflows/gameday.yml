@@ -41,7 +41,7 @@ jobs:
 
       - name: OWASP ZAP scan wrapper
         env:
-          ZAP_TARGET: ${{ vars.ZAP_TARGET || 'http://127.0.0.1:8080' }}
+          ZAP_TARGET: ${{ vars.ZAP_TARGET || 'http://127.0.0.1:8088' }}
           ZAP_MODE: ${{ inputs.zap_mode }}
           JWT_SECRET: ${{ secrets.JWT_SECRET || 'dev-only-secret-change-me-0123456789abcdef0123456789' }}
         run: |
