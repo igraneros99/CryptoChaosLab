@@ -1,8 +1,8 @@
-# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v6.0.0)
+# CryptoChaosLab — Cloud-Native HA & Chaos Engineering Lab (v7.0.0)
 
 Double-entry crypto custody ledger on a kind-based multi-node Kubernetes cluster: Helm chart `charts/crypto-ledger`, KEDA `ScaledObject` autoscaling of the audit worker on `settlement_queue`, Chaos Mesh `NetworkChaos`/`PodChaos`, ArgoCD GitOps sync, `pytest-bdd` + Page Object Model + Allure, and Azurite Blob Storage snapshot archival — all orchestrated through OpenTofu, ArgoCD GitOps and a single `make k8s-ci-pipeline` gate.
 
-> v6.0.0 — On-Chain Settlement & Reorg (local EVM vault + reconciliation watcher). See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
+> v7.0.0 — Offensive SecOps & GameDay Orchestration (blackhat QA suite, Policy-as-Code, OWASP ZAP scan, automated GameDay scorecard). See `.ai/SPEC.md` and `.ai/STATE.md` for authoritative state.
 
 ## Quickstart
 
@@ -30,8 +30,9 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 | `make bdd-all` | `pytest-bdd` features + POM + Allure upload to :5252 |
 | `make k8s-ci-pipeline` | All of the above, end-to-end, before any release |
 | `make report-html` | Rebuild `reports/chaos_validation_report.html` |
+| `make gameday` | Automated GameDay orchestrator → Resilience Scorecard (`chaos/out/gameday_scorecard.{json,md}`) |
 | `make test-fuzz` | Schemathesis stateful fuzzing (zero 5xx / zero negative balances / SUM(amount)==0) |
-| `make test-all` + `make test-fuzz` + `ruff check .` + `helm lint charts/crypto-ledger` | Full v6 gate |
+| `make test-all` + `make test-fuzz` + `ruff check .` + `helm lint charts/crypto-ledger` | Full v7 gate |
 
 ## Endpoints
 
@@ -45,6 +46,15 @@ make k8s-ci-pipeline   # lint → health → KEDA → chaos → BDD → report (
 | ArgoCD | http://localhost:8090 |
 | Headlamp | http://localhost:4466 |
 | Azurite (audit-snapshots) | http://localhost:10000/devstoreaccount1 |
+
+## v7.0.0 — Offensive SecOps & GameDay Orchestration
+
+- **Blackhat QA suite** (`tests/secops/test_blackhat_suite.py`): JWT confusion (`alg:none`, RS256→HS256), replay attacks, cross-tenant IDOR (accounts/transactions/reconcile), malformed payload fuzzing — zero HTTP 5xx leaks.
+- **Extreme concurrency** (`tests/functional/test_100_spike.py` + `chaos/k6_spike.js`): 100 concurrent identical requests — zero double-spend, `SUM(amount) == 0`.
+- **Policy-as-Code** (`gitops/policies/` + `scripts/check_policies.py`): Kyverno policies — privileged containers blocked, `hostNetwork`/`hostPID` blocked, `runAsNonRoot: true`, unsigned images rejected (Cosign); negative fixtures in `gitops/policies/tests/`.
+- **OWASP ZAP scan** (`chaos/zap_scan.sh`): authenticated baseline/active scan of `crypto-ledger-api` OpenAPI schema; machine-readable report under `chaos/out/`.
+- **GameDay orchestrator** (`scripts/gameday.py`, `make gameday`): k6 spike + Chaos Mesh pod kill + Anvil 3-block reorg + canary probe + SecOps checks → Resilience Scorecard (`chaos/out/gameday_scorecard.json`/`.md`: RTO, RPO, error rate, `SUM(amount) == 0`, `onchain_drift == 0`).
+- **CI/GameDay workflows** (`.github/workflows/ci.yml`, `gameday.yml`): full gates incl. SecOps/policy/gameday dry-run; `workflow_dispatch` GameDay.
 
 ## v6.0.0 — On-Chain Settlement & Reorg
 

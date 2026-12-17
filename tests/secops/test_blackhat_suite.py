@@ -25,6 +25,7 @@ def tok(sub, tenant_id="tenant_A", secret=SECRET, **kw):
 
 @pytest.fixture(scope="module")
 def client():
+    os.environ["JWT_SECRET"] = "test-secret"
     main_module.rebind_engine(os.environ["DATABASE_URL"])
     main_module.Base.metadata.create_all(main_module.engine)
     with TestClient(main_module.app) as c:

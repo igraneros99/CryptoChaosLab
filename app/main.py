@@ -131,7 +131,7 @@ init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-api"))
 _bearer_scheme = HTTPBearer(auto_error=False, description="HS256 JWT bearer token")
 _v1_dependencies = [Security(_bearer_scheme)]
 
-app = FastAPI(title="Crypto Ledger API")
+app = FastAPI(title="Crypto Ledger API", strict_content_type=False)
 
 
 _orig_openapi = app.openapi
@@ -156,9 +156,11 @@ from fastapi.responses import JSONResponse as _JSONResponse
 
 
 def _sanitize_detail(obj):
+    if isinstance(obj, bytes):
+        return obj.decode("utf-8", errors="replace")
     if isinstance(obj, float) and obj != obj:
         return "NaN"
-    if isinstance(obj, Decimal) and not obj.is_finite():
+    if isinstance(obj, Decimal):
         return str(obj)
     if isinstance(obj, dict):
         return {k: _sanitize_detail(v) for k, v in obj.items()}

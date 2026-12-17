@@ -20,7 +20,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest
       - run: ruff check .
-      - run: pytest tests/unit tests/test_onchain.py tests/test_reconcile.py -q
+      - run: pytest tests/unit tests/functional tests/secops tests/test_onchain.py tests/test_reconcile.py -q
 
   helm-lint:
     runs-on: ubuntu-latest
@@ -149,10 +149,10 @@ jobs:
 
       - name: Build and load api/worker images into kind
         run: |
-          docker build --target api -t cryptochaoslab/api:v6.0.0 -f app/Dockerfile .
-          docker build --target worker -t cryptochaoslab/worker:v6.0.0 -f app/Dockerfile .
-          kind load docker-image cryptochaoslab/api:v6.0.0 --name cryptochaoslab
-          kind load docker-image cryptochaoslab/worker:v6.0.0 --name cryptochaoslab
+          docker build --target api -t cryptochaoslab/api:v7.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v7.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v7.0.0 --name cryptochaoslab
+          kind load docker-image cryptochaoslab/worker:v7.0.0 --name cryptochaoslab
 
       - name: Install Argo Rollouts controller
         run: |
@@ -230,6 +230,11 @@ jobs:
           done
           echo "port-forward health check failed"; cat /tmp/pf.log || true; kubectl -n cryptochaoslab get pods -o wide; exit 1
 
+      - name: Run SecOps & policy gates
+        run: |
+          python3 scripts/check_policies.py
+          python3 scripts/gameday.py --dry-run
+
       - name: Run pytest against live ArgoCD-deployed stack
         env:
           UI_BASE_URL: http://127.0.0.1:8088
@@ -304,7 +309,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Ephemeral Cluster Validation — feat/v4-outbox-otel-fuzzing"
+            echo "## Ephemeral Cluster Validation — feat/v7-secops-gameday"
             echo ""
             echo "| Check | Result |"
             echo "|-------|--------|"

@@ -1,6 +1,6 @@
-# Architecture Guide — CryptoChaosLab (v6.0.0)
+# Architecture Guide — CryptoChaosLab (v7.0.0)
 
-Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite + Transactional Outbox + OpenTelemetry/Tempo + Schemathesis Fuzzing.
+Cloud-native HA GitOps lab: kind multi-node Kubernetes + Helm + KEDA + Chaos Mesh + ArgoCD + pytest-bdd + Azurite + Transactional Outbox + OpenTelemetry/Tempo + Schemathesis Fuzzing + Offensive SecOps + GameDay.
 
 ## Topology (Mermaid)
 
@@ -30,6 +30,14 @@ flowchart TB
   BROWSER --> ALLURE[Allure UI :5252]
   ARGO[ArgoCD :8090] -.GitOps sync.- NS
 ```
+
+## v7.0.0 — Offensive SecOps & GameDay Orchestration
+
+- **Blackhat QA** (`tests/secops/`): JWT algorithm confusion, replay-attack idempotency, cross-tenant IDOR/BOLA, malformed payload fuzzing (zero 5xx).
+- **Policy-as-Code** (`gitops/policies/`): Kyverno — non-root, no privileged, no hostNetwork/hostPID, Cosign-signed images; negative fixtures validated by `scripts/check_policies.py`.
+- **OWASP ZAP** (`chaos/zap_scan.sh`): authenticated OpenAPI baseline/active scan; outputs to `chaos/out/`.
+- **GameDay** (`scripts/gameday.py`, `.github/workflows/gameday.yml`): deterministic orchestrator → Resilience Scorecard (RTO/RPO/error rate/`SUM(amount)==0`/`onchain_drift==0`).
+- **Concurrency proof** (`tests/functional/test_100_spike.py`, `chaos/k6_spike.js`): 100-request spike, zero double-spend.
 
 ## v6.0.0 — On-Chain Settlement & Reorg
 
