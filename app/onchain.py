@@ -48,9 +48,15 @@ class LedgerVaultClient:
     def __init__(self, rpc_url: str, account: str | None = None, w3: Web3 | None = None,
                  contract_address: str | None = None, auto_deploy: bool = True):
         self.rpc_url = rpc_url
-        self.account = account
         self.w3_override = w3
         self._w3 = w3 or Web3(HTTPProvider(rpc_url))
+        if account is None:
+            try:
+                accounts = self._w3.eth.accounts
+                account = accounts[0] if accounts else None
+            except Exception:
+                account = None
+        self.account = account
         self._explicit_address = contract_address or os.getenv("LEDGER_VAULT_ADDRESS") or None
         self._auto_deploy = auto_deploy
         self._cached_address = self._explicit_address
@@ -72,6 +78,17 @@ class LedgerVaultClient:
         return self.resolve_contract_address()
 
     # -- contracts --------------------------------------------------------
+    def _send_and_wait(self, fn):
+        tx = fn()
+        self._w3.eth.wait_for_transaction_receipt(tx, timeout=120)
+        return self._tx_hex(tx)
+
+    def _tx_hex(self, tx) -> str:
+        if hasattr(tx, "hex"):
+            h = tx.hex()
+            return h if h.startswith("0x") else "0x" + h
+        return str(tx)
+
     def deploy(self, gas: int = 2_000_000) -> str:
         contract = self._w3.eth.contract(abi=CONTRACT_ABI, bytecode=CONTRACT_BYTECODE)
         tx = contract.constructor().transact({"from": self.account, "gas": gas})
@@ -88,16 +105,16 @@ class LedgerVaultClient:
     def deposit(self, owner: str, idempotency_key: str, value_wei: int, address: str | None = None) -> str:
         key = derive_key(owner, idempotency_key)
         contract = self._contract(address)
-        return contract.functions.deposit(key).transact({"from": self.account, "value": value_wei})
+        return self._send_and_wait(lambda: contract.functions.deposit(key).transact({"from": self.account, "value": value_wei}))
 
     def withdraw(self, key: str, amount_wei: int, address: str | None = None) -> str:
         contract = self._contract(address)
-        return contract.functions.withdraw(key, amount_wei).transact({"from": self.account})
+        return self._send_and_wait(lambda: contract.functions.withdraw(key, amount_wei).transact({"from": self.account}))
 
     def settle(self, owner: str, idempotency_key: str, amount_wei: int, address: str | None = None) -> str:
         key = derive_key(owner, idempotency_key)
         contract = self._contract(address)
-        return contract.functions.settle(key, amount_wei).transact({"from": self.account})
+        return self._send_and_wait(lambda: contract.functions.settle(key, amount_wei).transact({"from": self.account}))
 
     def settled(self, owner: str, idempotency_key: str, address: str | None = None) -> bool:
         key = derive_key(owner, idempotency_key)

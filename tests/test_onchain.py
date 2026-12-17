@@ -154,7 +154,7 @@ def test_live_anvil_deploy_deposit_settle_reorg():
         st.settle(owner, idem, 10**18)
 
     # snapshot -> mine 3 -> revert
-    snap = int(_rpc_result("evm_snapshot"))
+    snap = int(_rpc_result("evm_snapshot"), 16)
     for _ in range(3):
         _rpc_result("anvil_mine")
     _rpc_result("evm_revert", [hex(snap)])
