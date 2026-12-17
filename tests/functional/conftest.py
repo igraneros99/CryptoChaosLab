@@ -22,6 +22,10 @@ def token_for(sub, secret=SECRET):
 
 @pytest.fixture()
 def client():
+    os.environ["JWT_SECRET"] = "test-secret"
+    main_module.rebind_engine(os.environ["DATABASE_URL"])
+    import app.worker as worker_mod
+    worker_mod.rebind_engine(os.environ["DATABASE_URL"])
     main_module.Base.metadata.create_all(main_module.engine)
     with TestClient(main_module.app) as c:
         yield c

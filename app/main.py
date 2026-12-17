@@ -98,6 +98,19 @@ else:
     logging.getLogger(__name__).warning("create_all: skipping (DB not reachable yet)")
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
+
+def rebind_engine(url=None):
+    """Recreate engine/session bound to a fresh URL (used by test conftests)."""
+    global engine, TestingSessionLocal
+    url = url or os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
+    if url.startswith("sqlite"):
+        engine = create_engine(url, connect_args={"check_same_thread": False})
+    else:
+        engine = create_engine(url, pool_size=5, max_overflow=10, pool_recycle=60, connect_args={"prepare_threshold": None})
+    Base.metadata.create_all(engine)
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
 REQUEST_COUNT = Counter("api_requests_total", "Total requests", ["method", "path", "status"])
 ERROR_COUNT = Counter("api_errors_total", "Total errors", ["type"])
 WORKER_ENQUEUE_ERRORS = Counter("worker_enqueue_errors_total", "Settlement queue enqueue errors")
@@ -357,6 +370,85 @@ def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: s
     if not owners or owner_id not in owners:
         raise HTTPException(403, "forbidden")
     return _txn_out(txn)
+
+
+
+class ReconcileOut(BaseModel):
+    owner_id: str
+    offchain_total_wei: str
+    onchain_total_wei: str
+    onchain_drift: str
+    status: str
+    settlement_count: int
+
+
+@app.get("/v1/reconcile/onchain", response_model=ReconcileOut)
+def reconcile_onchain(
+    db: Session = Depends(get_db),
+    owner_id: str = Depends(get_current_user),
+    tenant_id: str = Depends(get_current_tenant),
+):
+    import os
+
+    from app.models import OnChainSettlement
+
+    rows = (
+        db.query(OnChainSettlement)
+        .filter(
+            OnChainSettlement.owner_id == owner_id,
+            OnChainSettlement.tenant_id == tenant_id,
+        )
+        .all()
+    )
+    onchain_total = sum((Decimal(str(r.amount_wei)) for r in rows), Decimal(0))
+
+    rpc_url = os.getenv("EVM_RPC_URL")
+    live_onchain = None
+    if rpc_url:
+        try:
+            from app.onchain import LedgerVaultClient
+            live_onchain = LedgerVaultClient(rpc_url, auto_deploy=False).vault_state()
+        except Exception:
+            live_onchain = None
+    # Reconcile against live on-chain totals when available.
+    if live_onchain:
+        live_onchain_wei = Decimal(live_onchain["vault_balance_wei"])
+    else:
+        live_onchain_wei = onchain_total
+
+    # Off-chain settled amount: sum of largest absolute entry per transaction owned by owner.
+    offchain_total = Decimal(0)
+    txn_txs = (
+        db.query(JournalTransaction)
+        .join(JournalTransaction.entries)
+        .filter(JournalTransaction.tenant_id == tenant_id)
+        .all()
+    )
+    seen = set()
+    for txn in txn_txs:
+        if txn.id in seen:
+            continue
+        owners = {e.account.owner_id for e in txn.entries if e.account and e.account.account_type.value != "FEE_POOL"}
+        if owner_id not in owners:
+            continue
+        seen.add(txn.id)
+        amounts = [abs(Decimal(str(e.amount))) for e in txn.entries]
+        if amounts:
+            offchain_total += max(amounts)
+    # Convert offchain decimal amount to wei (1e18).
+    offchain_wei = (offchain_total * Decimal(10**18)).quantize(Decimal("1"))
+    # Live on-chain source of truth when available.
+    onchain_total_wei = live_onchain_wei
+    drift = abs(offchain_wei - onchain_total_wei)
+    status = "OK" if drift == 0 else "MISMATCH"
+    return ReconcileOut(
+        owner_id=owner_id,
+        offchain_total_wei=str(offchain_wei),
+        onchain_total_wei=str(onchain_total_wei),
+        onchain_drift=str(drift),
+        status=status,
+        settlement_count=len(rows),
+    )
 
 from fastapi.responses import HTMLResponse as _HTMLResponse
 
