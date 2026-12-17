@@ -1,0 +1,65 @@
+name: GameDay
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "GameDay mode"
+        required: true
+        default: "full"
+        type: choice
+        options: ["full", "dry-run"]
+      zap_mode:
+        description: "OWASP ZAP scan mode"
+        required: true
+        default: "baseline"
+        type: choice
+        options: ["baseline", "active"]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAMESPACE: ${{ github.repository_owner }}/crypto-ledger
+
+jobs:
+  gameday:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Install dependencies
+        run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest
+
+      - name: Lint
+        run: ruff check .
+
+      - name: SecOps + OpenAPI security assertions
+        run: pytest tests/secops/ -q
+
+      - name: OWASP ZAP scan wrapper
+        env:
+          ZAP_TARGET: ${{ vars.ZAP_TARGET || 'http://127.0.0.1:8080' }}
+          ZAP_MODE: ${{ inputs.zap_mode }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'dev-only-secret-change-me-0123456789abcdef0123456789' }}
+        run: |
+          if [ "${{ inputs.mode }}" = "full" ]; then
+            bash chaos/zap_scan.sh
+          else
+            echo "dry-run: skipping ZAP docker scan (mode=dry-run)"
+          fi
+
+      - name: Policy-as-Code validation
+        run: python3 scripts/check_policies.py
+
+      - name: GameDay dry-run
+        run: python3 scripts/gameday.py --dry-run
+
+      - name: Upload ZAP artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameday-out
+          path: chaos/out/

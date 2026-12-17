@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Authenticated OWASP ZAP baseline/active scan wrapper against crypto-ledger-api.
+# Mints a short-lived HS256 bearer token and passes it to zap-baseline.py as a
+# header; emits machine-readable JSON/HTML reports under chaos/out/.
+set -euo pipefail
+
+TARGET="${ZAP_TARGET:-http://127.0.0.1:8080}"
+MODE="${ZAP_MODE:-baseline}"   # baseline | active
+OUT_DIR="${ZAP_OUT_DIR:-chaos/out}"
+TOKEN_TTL="${ZAP_TOKEN_TTL:-3600}"
+JWT_SECRET="${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef0123456789}"
+export JWT_SECRET
+
+mkdir -p "$OUT_DIR"
+
+TOKEN="$(PYTHONPATH=. python3 - <<PY
+import os, time, jwt
+now = int(time.time())
+print(jwt.encode({"sub": "zap-scan", "tenant_id": "default", "iat": now, "exp": now + ${TOKEN_TTL}},
+                  os.environ["JWT_SECRET"],
+                  algorithm="HS256"))
+PY
+)"
+
+RAW="$OUT_DIR/zap_raw.txt"
+HTML="$OUT_DIR/zap_report.html"
+JSON="$OUT_DIR/zap_report.json"
+
+echo "ZAP target: $TARGET (mode=$MODE)"
+docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
+  "zap-${MODE}.py" \
+  -t "$TARGET" \
+  -H "Authorization: Bearer $TOKEN" \
+  -I \
+  -r "$HTML" \
+  | tee "$RAW"
+
+PYTHONPATH=. python3 scripts/write_zap_report.py
+
+echo "ZAP scan complete: $RAW -> $JSON"

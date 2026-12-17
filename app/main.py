@@ -6,7 +6,8 @@ from decimal import Decimal
 
 import jwt
 import redis
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Security
+from fastapi.security import HTTPBearer
 from redis.sentinel import Sentinel
 
 JWT_ALGORITHM = "HS256"
@@ -127,7 +128,27 @@ def get_db():
 
 init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-api"))
 
+_bearer_scheme = HTTPBearer(auto_error=False, description="HS256 JWT bearer token")
+_v1_dependencies = [Security(_bearer_scheme)]
+
 app = FastAPI(title="Crypto Ledger API")
+
+
+_orig_openapi = app.openapi
+
+
+def _openapi_with_bearer():
+    spec = _orig_openapi()
+    spec.setdefault("components", {}).setdefault("securitySchemes", {})["HTTPBearer"] = {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "HS256 JWT",
+    }
+    return spec
+
+
+app.openapi = _openapi_with_bearer
 
 
 from fastapi.exceptions import RequestValidationError
@@ -165,6 +186,7 @@ async def add_security_headers(request, call_next):
         "frame-ancestors 'none'"
     )
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -303,7 +325,7 @@ def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-@app.post("/v1/accounts", status_code=201)
+@app.post("/v1/accounts", status_code=201, dependencies=_v1_dependencies)
 def create_account(payload: AccountIn, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
                    tenant_id: str = Depends(get_current_tenant)):
     if payload.owner_id != owner_id:
@@ -323,7 +345,7 @@ def create_account(payload: AccountIn, db: Session = Depends(get_db), owner_id: 
         raise HTTPException(400, str(e))
 
 
-@app.post("/v1/transactions")
+@app.post("/v1/transactions", dependencies=_v1_dependencies)
 def create_transaction(
     payload: TxnIn,
     idempotency_key: str = Header(alias="Idempotency-Key"),
@@ -385,7 +407,7 @@ def create_transaction(
         raise HTTPException(400, str(e))
 
 
-@app.get("/v1/accounts/{account_id}")
+@app.get("/v1/accounts/{account_id}", dependencies=_v1_dependencies)
 def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
                 tenant_id: str = Depends(get_current_tenant)):
     acct = db.get(Account, account_id)
@@ -396,7 +418,7 @@ def get_account(account_id: uuid.UUID, db: Session = Depends(get_db), owner_id: 
     return _acct_out(acct)
 
 
-@app.get("/v1/transactions/{tx_id}")
+@app.get("/v1/transactions/{tx_id}", dependencies=_v1_dependencies)
 def get_transaction(tx_id: uuid.UUID, db: Session = Depends(get_db), owner_id: str = Depends(get_current_user),
                     tenant_id: str = Depends(get_current_tenant)):
     txn = db.get(JournalTransaction, tx_id)
@@ -418,7 +440,7 @@ class ReconcileOut(BaseModel):
     settlement_count: int
 
 
-@app.get("/v1/reconcile/onchain", response_model=ReconcileOut)
+@app.get("/v1/reconcile/onchain", response_model=ReconcileOut, dependencies=_v1_dependencies)
 def reconcile_onchain(
     db: Session = Depends(get_db),
     owner_id: str = Depends(get_current_user),

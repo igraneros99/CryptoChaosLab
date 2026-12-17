@@ -6,7 +6,7 @@
   Gate: `.venv/bin/pytest tests/functional/test_100_spike.py -q`
 - [x] **V7-T3** — Kyverno / OPA Gatekeeper + Cosign image-verification policies (`gitops/policies/` + negative manifest test fixtures + validation script `scripts/check_policies.py`).
   Gate: `python3 scripts/check_policies.py`
-- [ ] **V7-T4** — Authenticated OWASP ZAP scan wrapper (`chaos/zap_scan.sh`) + OpenAPI security assertions + `.github/workflows/gameday.yml` (`workflow_dispatch`).
+- [x] **V7-T4** — Authenticated OWASP ZAP scan wrapper (`chaos/zap_scan.sh`) + OpenAPI security assertions + `.github/workflows/gameday.yml` (`workflow_dispatch`).
   Gate: `bash -n chaos/zap_scan.sh && .venv/bin/ruff check .`
 - [ ] **V7-T5** — Automated GameDay orchestrator (`scripts/gameday.py`, `make gameday`) producing Resilience Scorecard (`chaos/out/gameday_scorecard.json` & `.md`: RTO, RPO, error rate, `SUM(amount) == 0`, `onchain_drift == 0`).
   Gate: `python3 scripts/gameday.py --dry-run`
