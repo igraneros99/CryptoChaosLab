@@ -1,6 +1,6 @@
 # v7.0.0 Tasks — Offensive SecOps & GameDay
 
-- [ ] **V7-T1** — Offensive SecOps ("Blackhat QA") suite (`tests/secops/test_blackhat_suite.py`: JWT confusion `alg:none`/`RS256->HS256`, replay attacks, cross-tenant IDOR, malformed payload fuzzing).
+- [x] **V7-T1** — Offensive SecOps ("Blackhat QA") suite (`tests/secops/test_blackhat_suite.py`: JWT confusion `alg:none`/`RS256->HS256`, replay attacks, cross-tenant IDOR, malformed payload fuzzing).
   Gate: `.venv/bin/pytest tests/secops/test_blackhat_suite.py -q`
 - [ ] **V7-T2** — Extreme concurrency spike (`tests/functional/test_100_spike.py` + `chaos/k6_spike.js`: 100 concurrent identical requests against same balance/nonce, zero double-spend, `SUM(amount) == 0`).
   Gate: `.venv/bin/pytest tests/functional/test_100_spike.py -q`

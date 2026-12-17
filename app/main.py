@@ -71,7 +71,7 @@ def get_current_tenant(authorization: str | None = Header(None)):
     return get_current_payload(authorization).get("tenant_id", "default")
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -128,6 +128,28 @@ def get_db():
 init_tracing(os.getenv("OTEL_SERVICE_NAME", "crypto-ledger-api"))
 
 app = FastAPI(title="Crypto Ledger API")
+
+
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse as _JSONResponse
+
+
+def _sanitize_detail(obj):
+    if isinstance(obj, float) and obj != obj:
+        return "NaN"
+    if isinstance(obj, Decimal) and not obj.is_finite():
+        return str(obj)
+    if isinstance(obj, dict):
+        return {k: _sanitize_detail(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_detail(v) for v in obj]
+    return obj
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(request, exc):
+    return _JSONResponse(status_code=422, content={"detail": _sanitize_detail(exc.errors())})
+
 
 @app.middleware("http")
 async def add_security_headers(request, call_next):
@@ -206,6 +228,12 @@ class AccountIn(BaseModel):
     account_type: str = "USER"
     balance: Decimal = Decimal(0)
 
+    @model_validator(mode="after")
+    def _balance_finite(self):
+        if not self.balance.is_finite():
+            raise ValueError("balance must be a finite number")
+        return self
+
 
 class AccountOut(BaseModel):
     id: uuid.UUID
@@ -222,6 +250,14 @@ class TxnIn(BaseModel):
     to_account_id: uuid.UUID | None = None
     amount: Decimal = Field(gt=0)
     fee_amount: Decimal | None = None
+
+    @model_validator(mode="after")
+    def _amounts_finite(self):
+        if not self.amount.is_finite():
+            raise ValueError("amount must be a finite number")
+        if self.fee_amount is not None and not self.fee_amount.is_finite():
+            raise ValueError("fee_amount must be a finite number")
+        return self
 
 
 class TxnOut(BaseModel):
