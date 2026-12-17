@@ -36,7 +36,28 @@ jobs:
       - name: Lint
         run: ruff check .
 
+      - name: Boot FastAPI app
+        env:
+          DATABASE_URL: sqlite:///./gameday.db
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'dev-only-secret-change-me-0123456789abcdef0123456789' }}
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8088 &
+          echo "$!" > .uvicorn.pid
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8088/healthz > /dev/null; then
+              echo "API is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "API failed to start" >&2
+          exit 1
+
       - name: SecOps + OpenAPI security assertions
+        env:
+          API_BASE_URL: http://127.0.0.1:8088
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'dev-only-secret-change-me-0123456789abcdef0123456789' }}
+          SECOPS_JWT_SECRET: ${{ secrets.JWT_SECRET || 'dev-only-secret-change-me-0123456789abcdef0123456789' }}
         run: pytest tests/secops/ -q
 
       - name: OWASP ZAP scan wrapper
@@ -56,6 +77,14 @@ jobs:
 
       - name: GameDay dry-run
         run: python3 scripts/gameday.py --dry-run
+
+      - name: Kill FastAPI app
+        if: always()
+        run: |
+          if [ -f .uvicorn.pid ]; then
+            kill "$(cat .uvicorn.pid)" 2>/dev/null || true
+            rm -f .uvicorn.pid
+          fi
 
       - name: Upload ZAP artifacts
         if: always()

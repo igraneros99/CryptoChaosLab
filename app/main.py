@@ -308,6 +308,11 @@ def _txn_out(t: JournalTransaction) -> TxnOut:
     )
 
 
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok"}
+
+
 @app.get("/health/live")
 def live():
     return {"status": "alive"}
