@@ -1,0 +1,12 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: RequiredSecurityContext
+metadata:
+  name: require-non-root-cryptochaoslab
+  labels:
+    app.kubernetes.io/part-of: crypto-ledger
+spec:
+  enforcementAction: deny
+  match:
+    kinds:
+      - apiGroups: [""]
+        kinds: ["Pod"]

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-not-non-root
+  annotations:
+    policy-checker.io/expected-violation: runAsNonRoot
+    cosign.sigstore.dev/signature: "verified"
+spec:
+  hostNetwork: false
+  hostPID: false
+  containers:
+    - name: app
+      image: cryptochaoslab/api@sha256:3333333333333333333333333333333333333333333333333333333333333333
+      securityContext:
+        runAsNonRoot: false
