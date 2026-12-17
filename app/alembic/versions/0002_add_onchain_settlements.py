@@ -41,7 +41,7 @@ def upgrade():
     else:
         cols = [c["name"] for c in insp.get_columns("onchain_settlements")]
         if "updated_at" not in cols:
-            op.add_column("onchain_settlements", sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False))
+            op.add_column("onchain_settlements", sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()))
 
 
 def downgrade():
