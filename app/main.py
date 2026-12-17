@@ -1,14 +1,29 @@
 import json
+import logging
 import os
 import threading
+import time
 import uuid
 from decimal import Decimal
 
 import jwt
 import redis
 from fastapi import Depends, FastAPI, Header, HTTPException, Security
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.security import HTTPBearer
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from pydantic import BaseModel, Field, model_validator
 from redis.sentinel import Sentinel
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from app import ledger
+from app.models import Account, Base, JournalTransaction
+from app.ratelimit import RateLimiter as _RateLimiter
+from app.tracing import current_traceparent, init_tracing, tracer
+from app.ui import render_page
+from app.ui import router as ui_router
 
 JWT_ALGORITHM = "HS256"
 
@@ -70,23 +85,13 @@ def get_current_user(authorization: str | None = Header(None)):
 
 def get_current_tenant(authorization: str | None = Header(None)):
     return get_current_payload(authorization).get("tenant_id", "default")
-from fastapi.responses import JSONResponse, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import Session, sessionmaker
 
-from app import ledger
-from app.models import Account, Base, JournalTransaction
-from app.tracing import current_traceparent, init_tracing, tracer
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ledger.db")
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
     engine = create_engine(DATABASE_URL, pool_size=5, max_overflow=10, pool_recycle=60, connect_args={"prepare_threshold": None})
-import logging
-import time
 
 for _attempt in range(30):
     try:
@@ -151,8 +156,6 @@ def _openapi_with_bearer():
 app.openapi = _openapi_with_bearer
 
 
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse as _JSONResponse
 
 
 def _sanitize_detail(obj):
@@ -171,7 +174,7 @@ def _sanitize_detail(obj):
 
 @app.exception_handler(RequestValidationError)
 async def _validation_error_handler(request, exc):
-    return _JSONResponse(status_code=422, content={"detail": _sanitize_detail(exc.errors())})
+    return JSONResponse(status_code=422, content={"detail": _sanitize_detail(exc.errors())})
 
 
 @app.middleware("http")
@@ -200,7 +203,6 @@ async def trace_requests(request, call_next):
         return await call_next(request)
 
 
-from app.ratelimit import RateLimiter as _RateLimiter
 
 _rate_limiter = _RateLimiter()
 
@@ -510,14 +512,11 @@ def reconcile_onchain(
         settlement_count=len(rows),
     )
 
-from fastapi.responses import HTMLResponse as _HTMLResponse
 
-from app.ui import render_page as _render_page
-from app.ui import router as ui_router
 
 app.include_router(ui_router)
 
 
-@app.get("/", response_class=_HTMLResponse)
+@app.get("/", response_class=HTMLResponse)
 def wallet_home():
-    return _HTMLResponse(_render_page())
+    return HTMLResponse(render_page())
