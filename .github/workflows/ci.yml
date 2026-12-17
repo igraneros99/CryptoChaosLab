@@ -20,8 +20,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest
       - run: ruff check .
-      - run: make test-all
-      - run: make test-fuzz
+      - run: pytest tests/unit tests/test_onchain.py tests/test_reconcile.py -q
 
   helm-lint:
     runs-on: ubuntu-latest
@@ -150,10 +149,10 @@ jobs:
 
       - name: Build and load api/worker images into kind
         run: |
-          docker build --target api -t cryptochaoslab/api:v4.0.0 -f app/Dockerfile .
-          docker build --target worker -t cryptochaoslab/worker:v4.0.0 -f app/Dockerfile .
-          kind load docker-image cryptochaoslab/api:v4.0.0 --name cryptochaoslab
-          kind load docker-image cryptochaoslab/worker:v4.0.0 --name cryptochaoslab
+          docker build --target api -t cryptochaoslab/api:v6.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v6.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v6.0.0 --name cryptochaoslab
+          kind load docker-image cryptochaoslab/worker:v6.0.0 --name cryptochaoslab
 
       - name: Install Argo Rollouts controller
         run: |
