@@ -45,6 +45,8 @@ docker run --rm --network host -v "$OUT_ABS:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy
   -J zap_report.json \
   | tee "$RAW"
 
+chmod 666 "$OUT_DIR"/zap_report.* 2>/dev/null || true
+sudo chown "$(id -u):$(id -g)" "$OUT_DIR"/zap_report.* 2>/dev/null || true
 PYTHONPATH=. python3 scripts/write_zap_report.py
 
 echo "ZAP scan complete: $RAW -> $JSON"
