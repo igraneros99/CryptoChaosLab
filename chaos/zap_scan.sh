@@ -13,6 +13,7 @@ JWT_SECRET="${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef0123456789}"
 export JWT_SECRET
 
 mkdir -p "$OUT_DIR"
+chmod 777 "$OUT_DIR"
 
 TOKEN="$(PYTHONPATH=. python3 - <<PY
 import os, time, jwt
