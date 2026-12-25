@@ -1,0 +1,20 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-read-only-root-filesystem
+  annotations:
+    description: "Containers must set securityContext.readOnlyRootFilesystem: true."
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: read-only-root-filesystem
+      match:
+        resources:
+          kinds: ["Pod"]
+      validate:
+        message: "Containers must set securityContext.readOnlyRootFilesystem: true."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  readOnlyRootFilesystem: "true"

@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  name: crypto-ledger-api-analysis
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: interval
+      value: "2m"
+  metrics:
+    - name: error-rate
+      interval: 30s
+      count: 5
+      failureCondition: result[0] > 0.05
+      provider:
+        prometheus:
+          address: http://crypto-ledger-prometheus:9090
+          query: sum(rate(api_requests_total{job="crypto-ledger-api",status=~"5.."}[${interval}])) / clamp_min(sum(rate(api_requests_total{job="crypto-ledger-api"}[${interval}])), 0.0001)
+    - name: p99-latency
+      interval: 30s
+      count: 5
+      failureCondition: result[0] > 0.5
+      provider:
+        prometheus:
+          address: http://crypto-ledger-prometheus:9090
+          query: histogram_quantile(0.99, sum(rate(api_request_duration_seconds_bucket{job="crypto-ledger-api"}[${interval}])) by (le))

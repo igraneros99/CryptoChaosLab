@@ -1,0 +1,23 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: no-privileged-containers
+  annotations:
+    description: Privileged containers are blocked in crypto-ledger workloads.
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: privileged-containers-blocked
+      match:
+        resources:
+          kinds: ["Pod"]
+          namespaceSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: crypto-ledger
+      validate:
+        message: "Privileged containers are not allowed (securityContext.privileged must not be true)."
+        pattern:
+          spec:
+            containers:
+              - =(securityContext):
+                  =(privileged): false

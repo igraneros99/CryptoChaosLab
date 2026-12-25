@@ -1,0 +1,27 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: no-host-namespaces
+  annotations:
+    description: "Pods must not use hostNetwork or hostPID."
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: host-network-blocked
+      match:
+        resources:
+          kinds: ["Pod"]
+      validate:
+        message: "hostNetwork must not be true."
+        pattern:
+          spec:
+            =(hostNetwork): false
+    - name: host-pid-blocked
+      match:
+        resources:
+          kinds: ["Pod"]
+      validate:
+        message: "hostPID must not be true."
+        pattern:
+          spec:
+            =(hostPID): false

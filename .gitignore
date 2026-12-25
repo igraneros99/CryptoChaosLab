@@ -1,0 +1,54 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OpenTofu
+infra/.terraform/
+infra/terraform.tfstate*
+infra/.terraform.lock.hcl
+
+# Chaos outputs
+chaos/out/
+
+# Allure artifacts
+allure-results/
+allure-report/
+
+# Scratch
+ledger.db
+
+.opencode/bin/
+infra/.terraform/
+infra/k8s/.terraform/
+infra/k8s/terraform.tfstate*
+infra/k8s/.terraform.lock.hcl
+infra/k8s/cryptochaoslab-config
+
+# Sealed Secrets local private keys
+*sealed-secrets*key*.yaml
+*.pem
+*.key
+
+# Sealed Secrets local private keys
+*sealed-secrets*key*.yaml
+*.pem
+*.key
+
+# Sealed Secrets local private keys
+*sealed-secrets*key*.yaml
+*.pem
+*.key
+
+# Audit archive
+.audit_archive/
+
+# Hypothesis / pytest / ruff caches
+.hypothesis/
+.pytest_cache/
+.ruff_cache/
+
+# OpenTofu / Terraform
+.terraform/
+*.tfstate

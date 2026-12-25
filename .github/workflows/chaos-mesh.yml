@@ -1,0 +1,155 @@
+name: Chaos Mesh
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'  # weekly, Monday 06:00 UTC
+
+concurrency:
+  group: chaos-mesh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pod-chaos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+
+      - name: Set up kind
+        uses: helm/kind-action@0025e74a8c7512023d06dc019c617aa3cf561fde # v1.10.0
+        with:
+          cluster_name: chaos-mesh
+          wait: 120s
+
+      - name: Build and load api/worker images into kind
+        run: |
+          docker build --target api -t cryptochaoslab/api:chaos -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:chaos -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:chaos --name chaos-mesh
+          kind load docker-image cryptochaoslab/worker:chaos --name chaos-mesh
+
+      - name: Install Argo Rollouts controller (for api Rollout CRD)
+        run: |
+          kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=180s
+
+      - name: Create namespace and app secret
+        run: |
+          kubectl create namespace cryptochaoslab --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n cryptochaoslab create secret generic crypto-ledger-crypto-ledger-app \
+            --from-literal=azure-storage-account-key=devstoreaccount1 \
+            --from-literal=database-url=postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger \
+            --from-literal=grafana-admin-password=admin \
+            --from-literal=jwt-secret=chaos-mesh-ephemeral-jwt-secret-change-me \
+            --from-literal=postgres-password=ledger \
+            --from-literal=redis-password=redis \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Install crypto-ledger chart
+        run: |
+          helm upgrade --install crypto-ledger charts/crypto-ledger \
+            --namespace cryptochaoslab \
+            --set image.repository=cryptochaoslab/api \
+            --set image.workerRepository=cryptochaoslab/worker \
+            --set image.tag=chaos \
+            --set sealedSecret.enabled=false \
+            --set keda.enabled=false
+          for i in $(seq 1 30); do
+            kubectl -n cryptochaoslab get pods -l app.kubernetes.io/component=api --no-headers 2>/dev/null | grep -q . && break
+            sleep 2
+          done
+          kubectl wait --for=condition=ready pod -l app.kubernetes.io/component=api -n cryptochaoslab --timeout=300s
+
+      - name: Install Chaos Mesh
+        run: |
+          helm repo add chaos-mesh https://charts.chaos-mesh.org
+          helm repo update
+          helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh --namespace chaos-mesh --create-namespace \
+            --set dashboard.create=false \
+            --set chaosDaemon.runtime=containerd \
+            --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
+            --wait --timeout=10m
+
+      - name: Wait for Chaos Mesh controller
+        run: |
+          kubectl wait --for=condition=Ready --timeout=180s pod --all -n chaos-mesh
+
+      - name: Apply single PodChaos (pod-kill on api)
+        run: |
+          kubectl apply -f - <<'YAML'
+          apiVersion: chaos-mesh.org/v1alpha1
+          kind: PodChaos
+          metadata:
+            name: api-pod-kill
+            namespace: cryptochaoslab
+          spec:
+            action: pod-kill
+            duration: "60s"
+            mode: one
+            selector:
+              namespaces:
+                - cryptochaoslab
+              labelSelectors:
+                app.kubernetes.io/component: api
+          YAML
+          echo "Fault applied"
+          date +%s > /tmp/fault_start_epoch
+
+      - name: Measure recovery and write gate artifact
+        run: |
+          START=$(cat /tmp/fault_start_epoch)
+          kubectl -n cryptochaoslab port-forward svc/crypto-ledger-api 8088:8000 > /tmp/pf.log 2>&1 &
+          PF_PID=$!
+          sleep 5
+          RECOVERY=""
+          for i in $(seq 1 30); do
+            if kubectl wait --for=condition=ready pod -l app.kubernetes.io/component=api -n cryptochaoslab --timeout=5s >/dev/null 2>&1; then
+              code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8088/health/ready || true)
+              echo "poll $i: ready-check=200 code=$code"
+              if [ "$code" = "200" ]; then
+                END=$(date +%s)
+                RECOVERY=$((END - START))
+                break
+              fi
+            fi
+            sleep 4
+          done
+          kill $PF_PID 2>/dev/null || true
+          if [ -z "$RECOVERY" ]; then
+            echo "recovery failed" >&2
+            RECOVERY=60
+            PASSED=false
+          else
+            PASSED=true
+            if [ "$RECOVERY" -gt 60 ]; then PASSED=false; fi
+          fi
+          echo "recovery_seconds=$RECOVERY passed=$PASSED"
+          python3 - "$RECOVERY" "$PASSED" <<'PY'
+          import json, sys
+          recovery = int(sys.argv[1])
+          passed = sys.argv[2].lower() == "true"
+          artifact = {
+              "fault": "pod-kill",
+              "target": "api",
+              "observed": True,
+              "recovery_seconds": recovery,
+              "passed": passed,
+          }
+          with open("chaos_mesh_gate.json", "w") as f:
+              json.dump(artifact, f, indent=2)
+          print(json.dumps(artifact))
+          PY
+          [ "$PASSED" = "true" ]
+
+      - name: Upload chaos_mesh_gate.json artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: chaos-mesh-gate
+          path: chaos_mesh_gate.json

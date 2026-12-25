@@ -1,0 +1,20 @@
+# Schemathesis configuration for the Crypto Ledger API.
+# The property-based stateful fuzzing run must keep:
+# - not_a_server_error (zero 5xx) enabled.
+# Spec-quality checks that are noisy for this API are disabled to keep the
+# fuzz gate focused on the invariants (zero 5xx / zero negative balances / SUM==0).
+[checks]
+not_a_server_error = { enabled = true }
+status_code_conformance = { enabled = false }
+content_type_conformance = { enabled = false }
+response_schema_conformance = { enabled = true }
+response_headers_conformance = { enabled = false }
+positive_data_acceptance = { enabled = false }
+negative_data_rejection = { enabled = false }
+use_after_free = { enabled = false }
+ensure_resource_availability = { enabled = false }
+missing_required_header = { enabled = false }
+ignored_auth = { enabled = false }
+object_level_authorization = { enabled = false }
+unsupported_method = { enabled = false }
+allow_header_conformance = { enabled = false }

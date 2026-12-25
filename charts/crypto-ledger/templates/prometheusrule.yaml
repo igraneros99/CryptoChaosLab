@@ -1,0 +1,40 @@
+{{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  name: crypto-ledger-alerts
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+    app.kubernetes.io/component: prometheus
+spec:
+  groups:
+    - name: crypto-ledger-alerts
+      interval: 30s
+      rules:
+        - alert: HighErrorRate
+          expr: sum(rate(api_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(api_requests_total[5m])), 0.0001) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HTTP 5xx rate above 5%"
+            description: "HTTP 5xx error rate is above 5% for 5 minutes (current ratio: above 5%)."
+        - alert: HighLatencyP99
+          expr: histogram_quantile(0.99, sum(rate(api_request_duration_seconds_bucket[5m])) by (le)) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "p99 latency above 500ms"
+            description: "API p99 latency is above 500ms for 5 minutes (current: above 500ms)."
+        - alert: WorkerEnqueueErrors
+          expr: increase(worker_enqueue_errors_total[5m]) > 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Worker enqueue errors"
+            description: "Worker encountered settlement queue enqueue errors in the last 5 minutes (enqueue errors detected)."
+{{- end }}

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-pod-missing-readonly
+  annotations:
+    cosign.sigstore.dev/signature: "verified"
+    policy-checker.io/expected-violation: readOnlyRootFilesystem
+spec:
+  hostNetwork: false
+  hostPID: false
+  containers:
+    - name: app
+      image: cryptochaoslab/api@sha256:7777777777777777777777777777777777777777777777777777777777777777
+      securityContext:
+        runAsNonRoot: true
+        privileged: false

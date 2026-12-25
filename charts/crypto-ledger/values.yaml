@@ -1,0 +1,92 @@
+networkPolicy:
+  enabled: true
+
+replicaCount:
+  api: 2
+  worker: 1
+
+image:
+  repository: cryptochaoslab/api
+  workerRepository: cryptochaoslab/worker
+  tag: v9.0.0
+  pullPolicy: IfNotPresent
+
+app:
+  redisSentinelHosts: "crypto-ledger-redis-sentinel-1.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-2.cryptochaoslab.svc.cluster.local:26379,crypto-ledger-redis-sentinel-3.cryptochaoslab.svc.cluster.local:26379"
+  redisSentinelName: "mymaster"
+  settlementQueue: "settlement_queue"
+  azureStorageEndpoint: "http://crypto-ledger-azurite:10000/devstoreaccount1"
+  azureStorageContainer: "audit-snapshots"
+
+postgres:
+  image: postgres:16
+  host: crypto-ledger-postgres
+  port: 5432
+  database: ledger
+  user: ledger
+  service:
+    port: 5432
+
+pgbouncer:
+  image: edoburu/pgbouncer:v1.26.1-p0
+  service:
+    port: 5432
+
+redis:
+  image: redis:7-alpine
+  master:
+    servicePort: 6379
+  replica:
+    servicePort: 6379
+  sentinels: 3
+  sentinelServicePort: 26379
+
+azurite:
+  image: mcr.microsoft.com/azure-storage/azurite:3.33.0
+  port: 10000
+
+prometheus:
+  image: prom/prometheus:v2.53.0
+  port: 9090
+
+grafana:
+  image: grafana/grafana:11.2.2
+  port: 3000
+  adminUser: admin
+
+allure:
+  image: frankescobar/allure-docker-service:2.46.2
+  port: 5050
+
+keda:
+  enabled: true
+
+sealedSecret:
+  enabled: true
+
+tempo:
+  enabled: true
+  image: grafana/tempo:latest
+  port: 4318
+
+rollout:
+  strategy: canary  # canary | bluegreen
+  canary:
+    initialWeight: 20
+    analysis: true
+    steps:
+      - { weight: 50, duration: "5m" }
+      - { weight: 80, duration: "5m" }
+      - { weight: 100, duration: "2m" }
+  bluegreen:
+    autoPromotionEnabled: false
+    analysisInterval: "2m"
+    analysisDuration: "10m"
+
+evm:
+  enabled: true
+  image: ghcr.io/foundry-rs/foundry:latest
+  servicePort: 8545
+  rpcUrl: http://crypto-ledger-evm:8545
+  ledgerVaultAddress: ""
+  evmAccount: ""

@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-pod-privileged-true
+  annotations:
+    cosign.sigstore.dev/signature: "verified"
+    policy-checker.io/expected-violation: privileged
+spec:
+  hostNetwork: false
+  hostPID: false
+  containers:
+    - name: app
+      image: cryptochaoslab/api@sha256:6666666666666666666666666666666666666666666666666666666666666666
+      securityContext:
+        runAsNonRoot: true
+        privileged: true
+        readOnlyRootFilesystem: true

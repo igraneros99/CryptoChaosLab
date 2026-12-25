@@ -1,0 +1,607 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-default-deny
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-api
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: prometheus
+      ports: [{ port: 8000 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: grafana
+      ports: [{ port: 8000 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: postgres
+      ports: [{ port: 5432 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: pgbouncer
+      ports: [{ port: 5432 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-master
+      ports: [{ port: 6379 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-replica
+      ports: [{ port: 6379 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-sentinel
+      ports: [{ port: 26379 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: azurite
+      ports: [{ port: 10000 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: evm
+      ports: [{ port: 8545 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: tempo
+      ports: [{ port: 4317 }, { port: 4318 }, { port: 3200 }]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-worker
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: worker
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: prometheus
+      ports: [{ port: 8000 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 8000 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: postgres
+      ports: [{ port: 5432 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: pgbouncer
+      ports: [{ port: 5432 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-master
+      ports: [{ port: 6379 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-replica
+      ports: [{ port: 6379 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-sentinel
+      ports: [{ port: 26379 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: azurite
+      ports: [{ port: 10000 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: evm
+      ports: [{ port: 8545 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: tempo
+      ports: [{ port: 4317 }, { port: 4318 }, { port: 3200 }]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-postgres
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: postgres
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: pgbouncer
+      ports: [{ port: 5432 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 5432 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 5432 }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-pgbouncer
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: pgbouncer
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 5432 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 5432 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: postgres
+      ports: [{ port: 5432 }]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-redis-master
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: redis-master
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 6379 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 6379 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-replica
+      ports: [{ port: 6379 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-sentinel
+      ports: [{ port: 26379 }]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-redis-replica
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: redis-replica
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 6379 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 6379 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-master
+      ports: [{ port: 6379 }]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-redis-sentinel
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: redis-sentinel
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 26379 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 26379 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: redis-master
+      ports: [{ port: 26379 }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-azurite
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: azurite
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 10000 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 10000 }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-evm
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: evm
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 8545 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 8545 }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-tempo
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: tempo
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 4317 }, { port: 4318 }, { port: 3200 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 4317 }, { port: 4318 }, { port: 3200 }]
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: grafana
+      ports: [{ port: 3200 }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-prometheus
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: prometheus
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: grafana
+      ports: [{ port: 9090 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 8000 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: worker
+      ports: [{ port: 8000 }]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "crypto-ledger.fullname" . }}-networkpolicy-grafana
+  labels:
+    {{- include "crypto-ledger.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: grafana
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: api
+      ports: [{ port: 3000 }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: tempo
+      ports: [{ port: 3200 }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: crypto-ledger
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: prometheus
+      ports: [{ port: 9090 }]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+{{- end }}

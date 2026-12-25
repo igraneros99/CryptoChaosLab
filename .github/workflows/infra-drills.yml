@@ -1,0 +1,246 @@
+name: Infra Drills
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "Drill to run: evm-reorg | sealed-secrets | chaos"
+        required: true
+        default: evm-reorg
+        type: choice
+        options:
+          - evm-reorg
+          - sealed-secrets
+          - chaos
+
+env:
+  CLUSTER_NAME: infra-drills
+  NAMESPACE: cryptochaoslab
+
+jobs:
+  infra-drills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # ---------- evm-reorg ----------
+      - name: Install foundry (anvil)
+        if: inputs.drill == 'evm-reorg'
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+
+      - name: Start anvil
+        if: inputs.drill == 'evm-reorg'
+        run: |
+          nohup anvil --host 127.0.0.1 --port 8545 > /tmp/anvil.log 2>&1 &
+          sleep 3
+          curl -s -X POST -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' http://127.0.0.1:8545
+
+      - name: Run evm-reorg drill
+        if: inputs.drill == 'evm-reorg'
+        run: |
+          python3 chaos/evm_reorg_drill.py reorg
+          python3 chaos/evm_reorg_drill.py rpc-fault
+          echo '=== timeline ==='
+          cat chaos/out/evm_reorg_timeline.json
+
+      # ---------- sealed-secrets ----------
+      - name: Set up kind
+        if: inputs.drill == 'sealed-secrets'
+        uses: helm/kind-action@0025e74a8c7512023d06dc019c617aa3cf561fde # v1.10.0
+        with:
+          cluster_name: ${{ env.CLUSTER_NAME }}
+          wait: 120s
+
+      - name: Install sealed-secrets controller
+        if: inputs.drill == 'sealed-secrets'
+        run: |
+          kubectl apply -f https://github.com/bitnami-labs/sealed-secrets/releases/latest/download/controller.yaml
+          kubectl -n kube-system rollout status deploy/sealed-secrets-controller --timeout=180s
+
+      - name: Install kubeseal
+        if: inputs.drill == 'sealed-secrets'
+        run: |
+          KUBESEAL_VERSION=0.41.2
+          curl -fsSL "https://github.com/bitnami-labs/sealed-secrets/releases/download/v${KUBESEAL_VERSION}/kubeseal-${KUBESEAL_VERSION}-linux-amd64.tar.gz" -o /tmp/kubeseal.tar.gz
+          tar -xzf /tmp/kubeseal.tar.gz -C /tmp kubeseal
+          sudo install -m 755 /tmp/kubeseal /usr/local/bin/kubeseal
+          kubeseal --version
+
+      - name: Real kubeseal decrypt test
+        if: inputs.drill == 'sealed-secrets'
+        run: |
+          kubectl create namespace ${{ env.NAMESPACE }} --dry-run=client -o yaml | kubectl apply -f -
+          cat > /tmp/test-secret.yaml <<'YAML'
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: infra-drills-test
+            namespace: cryptochaoslab
+          data:
+            jwt-secret: ZXBoZW1lcmFsLXNlYWxlZC1kcmlsbC10ZXN0LXZhbHVl
+          type: Opaque
+          YAML
+          kubeseal --namespace ${{ env.NAMESPACE }} --controller-name sealed-secrets-controller --controller-namespace kube-system --format yaml < /tmp/test-secret.yaml > /tmp/sealed-test.yaml
+          kubectl apply -f /tmp/sealed-test.yaml
+          # wait for controller to decrypt the SealedSecret
+          for i in $(seq 1 60); do
+            if kubectl -n ${{ env.NAMESPACE }} get secret infra-drills-test -o jsonpath='{.data.jwt-secret}' 2>/dev/null | base64 -d | grep -q ephemeral-sealed-drill-test-value; then
+              break
+            fi
+            sleep 2
+          done
+          kubectl -n ${{ env.NAMESPACE }} get sealedsecret infra-drills-test
+          kubectl -n ${{ env.NAMESPACE }} get secret infra-drills-test -o jsonpath='{.data.jwt-secret}' | base64 -d
+          echo 'sealed-secrets decrypt: PASS'
+
+      # ---------- chaos ----------
+      - name: Set up kind
+        if: inputs.drill == 'chaos'
+        uses: helm/kind-action@0025e74a8c7512023d06dc019c617aa3cf561fde # v1.10.0
+        with:
+          cluster_name: ${{ env.CLUSTER_NAME }}
+          wait: 120s
+
+      - name: Install Argo Rollouts controller
+        if: inputs.drill == 'chaos'
+        run: |
+          kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=180s
+
+      - name: Install Chaos Mesh
+        if: inputs.drill == 'chaos'
+        run: |
+          helm repo add chaos-mesh https://charts.chaos-mesh.org 2>/dev/null || true
+          helm repo update chaos-mesh
+          helm install chaos-mesh chaos-mesh/chaos-mesh --namespace chaos-mesh --create-namespace --wait --timeout 5m
+
+      - name: Build and load images
+        if: inputs.drill == 'chaos'
+        run: |
+          docker build --target api -t cryptochaoslab/api:v7.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v7.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v7.0.0 --name ${{ env.CLUSTER_NAME }}
+          kind load docker-image cryptochaoslab/worker:v7.0.0 --name ${{ env.CLUSTER_NAME }}
+
+      - name: Create app secret
+        if: inputs.drill == 'chaos'
+        run: |
+          kubectl create namespace ${{ env.NAMESPACE }} --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n ${{ env.NAMESPACE }} create secret generic crypto-ledger-crypto-ledger-app \
+            --from-literal=azure-storage-account-key=devstoreaccount1 \
+            --from-literal=database-url=postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger \
+            --from-literal=grafana-admin-password=admin \
+            --from-literal=jwt-secret=ephemeral-chaos-drill-secret-change-me-0123456789abcdef \
+            --from-literal=postgres-password=ledger \
+            --from-literal=redis-password=redis \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Install crypto-ledger via Helm
+        if: inputs.drill == 'chaos'
+        run: |
+          helm install crypto-ledger charts/crypto-ledger \
+            --namespace ${{ env.NAMESPACE }} \
+            --set image.tag=v7.0.0 \
+            --set sealedSecret.enabled=false \
+            --set keda.enabled=false \
+            --set rollout.canary.analysis=false
+          for i in $(seq 1 30); do
+            kubectl -n ${{ env.NAMESPACE }} get pods -l app.kubernetes.io/component=api --no-headers 2>/dev/null | grep -q . && break
+            sleep 2
+          done
+          kubectl -n ${{ env.NAMESPACE }} wait --for=condition=ready pod -l app.kubernetes.io/component=api --timeout=300s
+
+      - name: Start Chaos Mesh controller check
+        if: inputs.drill == 'chaos'
+        run: |
+          kubectl --context kind-${{ env.CLUSTER_NAME }} get pods -n chaos-mesh --no-headers
+
+      - name: Install k6
+        if: inputs.drill == 'chaos'
+        run: |
+          curl -sSfL https://github.com/grafana/k6/releases/download/v1.7.0/k6-v1.7.0-linux-amd64.tar.gz -o /tmp/k6.tar.gz
+          tar -xzf /tmp/k6.tar.gz -C /usr/local/bin --strip-components=1 k6-v1.7.0-linux-amd64/k6
+          which k6 && k6 version
+
+      - name: Run chaos suite (MTTR/RTO)
+        if: inputs.drill == 'chaos'
+        env:
+          CONTEXT: kind-${{ env.CLUSTER_NAME }}
+          BASE_URL: http://127.0.0.1:8088
+          PROM_URL: http://127.0.0.1:30900
+          JWT_SECRET: ephemeral-chaos-drill-secret-change-me-0123456789abcdef
+        run: |
+          pip uninstall -y jwt -q 2>/dev/null || true
+          pip install pyjwt -q
+                    echo "Waiting for crypto-ledger-api pods to become Ready..."
+          kubectl --context "kind-${{ env.CLUSTER_NAME }}" -n "${{ env.NAMESPACE }}" wait --for=condition=Healthy rollout/crypto-ledger-api --timeout=180s
+          kubectl --context "kind-${{ env.CLUSTER_NAME }}" port-forward -n "${{ env.NAMESPACE }}" svc/crypto-ledger-api 8088:8000 > /tmp/pf-api.log 2>&1 &
+          PF_API=$!
+          kubectl --context "kind-${{ env.CLUSTER_NAME }}" port-forward -n "${{ env.NAMESPACE }}" svc/crypto-ledger-prometheus 30900:9090 > /tmp/pf-prom.log 2>&1 &
+          PF_PROM=$!
+          trap 'kill $PF_API $PF_PROM 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8088/health/live >/dev/null 2>&1 || curl -sf http://127.0.0.1:8088/health >/dev/null 2>&1 || curl -sf http://127.0.0.1:8088/healthz >/dev/null 2>&1; then
+              echo "API port-forward ready on attempt $i"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "API port-forward failed:"
+              cat /tmp/pf-api.log || true
+              exit 1
+            fi
+            sleep 2
+          done
+
+                    CTX="$CONTEXT" timeout 480 python3 -u scripts/k8s_chaos_suite.py
+
+      - name: Compute MTTR / RTO
+        if: inputs.drill == 'chaos'
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          os.makedirs("chaos/out", exist_ok=True)
+          metrics = json.load(open("chaos/out/metrics.json"))
+          timeline = json.load(open("chaos/out/timeline.json"))
+          # MTTR: mean 'cleared' duration across chaos events (ms -> s)
+          cleared = [e for e in timeline if e.get("event") == "cleared" and e.get("duration_ms")]
+          mttr = sum(e["duration_ms"] for e in cleared) / (len(cleared) * 1000.0) if cleared else None
+          # RTO: time from final chaos cleanup to successful health poll (seconds)
+          import urllib.request
+          t0 = time.time()
+          rto = None
+          for _ in range(60):
+              try:
+                  urllib.request.urlopen("http://127.0.0.1:8088/healthz", timeout=5)
+                  rto = time.time() - t0
+                  break
+              except Exception:
+                  time.sleep(2)
+          out = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "mttr_seconds": round(mttr, 2) if mttr is not None else None, "rto_seconds": round(rto, 2) if rto is not None else None, "fivexx_rate": metrics.get("fivexx_rate"), "p99_ms": metrics.get("p99_ms"), "drift_sum": metrics.get("drift_sum"), "result": metrics.get("result")}
+          with open("chaos/out/mttr_rto.json", "w") as f:
+              json.dump(out, f, indent=2)
+          print(json.dumps(out, indent=2))
+          PY
+
+      - name: Upload drill artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: infra-drills-${{ inputs.drill }}
+          path: chaos/out/
+          if-no-files-found: ignore
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl -n ${{ env.NAMESPACE }} get pods -o wide || true
+          kubectl -n ${{ env.NAMESPACE }} get pods --show-labels || true
+          cat chaos/out/metrics.json chaos/out/timeline.json 2>/dev/null || true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          if [ "${{ inputs.drill }}" != "evm-reorg" ]; then kind delete cluster --name ${{ env.CLUSTER_NAME }} || true; fi

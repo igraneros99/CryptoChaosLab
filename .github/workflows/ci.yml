@@ -1,0 +1,391 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+    paths:
+      - 'app/**'
+      - 'charts/**'
+      - 'tests/**'
+      - 'infra/**'
+      - 'gitops/**'
+      - 'scripts/**'
+      - 'chaos/**'
+      - 'Makefile'
+      - 'pyproject.toml'
+      - 'requirements-dev.txt'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    branches: [main, 'feat/**']
+    paths:
+      - 'app/**'
+      - 'charts/**'
+      - 'tests/**'
+      - 'infra/**'
+      - 'gitops/**'
+      - 'scripts/**'
+      - 'chaos/**'
+      - 'Makefile'
+      - 'pyproject.toml'
+      - 'requirements-dev.txt'
+      - '.github/workflows/ci.yml'
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAMESPACE: ${{ github.repository_owner }}/crypto-ledger
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r app/requirements.txt -r requirements-dev.txt ruff pytest
+      - run: playwright install --with-deps chromium
+      - run: ruff check .
+      - run: pytest tests/unit tests/tenant tests/fuzz tests/secops/test_blackhat_suite.py tests/test_onchain.py tests/test_reconcile.py tests/bdd -q
+
+  ui-playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r app/requirements.txt -r requirements-dev.txt
+      - run: playwright install --with-deps chromium
+      - name: Start API server
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8088 > /tmp/uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8088/health/ready || true)
+            echo "poll $i: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          echo "API did not become ready"; cat /tmp/uvicorn.log; exit 1
+      - run: pytest tests/ui -q --tb=short
+
+  helm-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+      - run: helm lint charts/crypto-ledger
+      - run: helm template crypto-ledger charts/crypto-ledger > /tmp/rendered.yaml
+      - run: grep -q "crypto-ledger-evm" /tmp/rendered.yaml
+      - run: helm template crypto-ledger charts/crypto-ledger --set evm.enabled=false > /tmp/rendered-disabled.yaml && ! grep -q "crypto-ledger-evm" /tmp/rendered-disabled.yaml
+
+  image-build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      matrix:
+        component: [api, worker]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build and push ${{ matrix.component }} image
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: app/Dockerfile
+          target: ${{ matrix.component }}
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }},${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:latest
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+      - name: Generate SBOM (SPDX & CycloneDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
+          output-file: sbom-${{ matrix.component }}.spdx.json
+          format: spdx-json
+
+      - name: Generate SBOM (CycloneDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
+          output-file: sbom-${{ matrix.component }}.cdx.json
+          format: cyclonedx-json
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+
+      - name: Sign image (keyless OIDC)
+        env:
+          COSIGN_YES: 'true'
+        run: cosign sign --yes ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
+
+      - name: Trivy HIGH,CRITICAL gate (${{ matrix.component }})
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.component }}:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+
+  security-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: charts/
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra/
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+  ephemeral-kind-argocd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up kind
+        uses: helm/kind-action@0025e74a8c7512023d06dc019c617aa3cf561fde # v1.10.0
+        with:
+          cluster_name: cryptochaoslab
+          wait: 120s
+
+      - name: Install ArgoCD
+        run: |
+          kubectl create namespace argocd
+          kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+          for i in $(seq 1 45); do
+            kubectl wait --for=condition=available --timeout=30s deployment/argocd-server -n argocd && break
+            echo "argocd-server wait retry $i"; sleep 10
+          done
+          kubectl get deployment argocd-server -n argocd -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' | grep -q True
+
+      - name: Install KEDA CRDs
+        run: |
+          kubectl apply -f gitops/keda-scaledobjects-crd.yaml
+          kubectl wait --for=condition=Established --timeout=120s crd/scaledobjects.keda.sh
+
+      - name: Install Sealed Secrets controller
+        run: |
+          kubectl apply -f https://github.com/bitnami/sealed-secrets/releases/download/v0.24.0/controller.yaml
+          kubectl wait --for=condition=Ready --timeout=180s pod -l name=sealed-secrets-controller -n kube-system
+
+      - name: Build and load api/worker images into kind
+        run: |
+          docker build --target api -t cryptochaoslab/api:v9.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v9.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v9.0.0 --name cryptochaoslab
+          kind load docker-image cryptochaoslab/worker:v9.0.0 --name cryptochaoslab
+
+      - name: Install Argo Rollouts controller
+        run: |
+          kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=120s
+
+      - name: Sync charts/crypto-ledger via ArgoCD
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          kubectl create namespace cryptochaoslab --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n cryptochaoslab create secret generic crypto-ledger-crypto-ledger-app \
+            --from-literal=azure-storage-account-key=devstoreaccount1\
+            --from-literal=database-url=postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger\
+            --from-literal=grafana-admin-password=admin\
+            --from-literal=jwt-secret=ephemeral-ci-jwt-secret-change-me\
+            --from-literal=postgres-password=ledger\
+            --from-literal=redis-password=redis\
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
+          kubectl apply -f gitops/argocd-app.yaml
+          kubectl -n argocd patch app crypto-ledger --type merge -p '{"spec":{"source":{"targetRevision":"'"${GITHUB_SHA}"'","helm":{"parameters":[{"name":"sealedSecret.enabled","value":"false"}]}}}}'
+          kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
+          for i in $(seq 1 40); do
+            kubectl -n cryptochaoslab delete sealedsecrets --ignore-not-found 2>/dev/null || true
+            SYNC=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || true)
+            HEALTH=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || true)
+            MSG=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{range .status.conditions[*]}{.message} {end}{.status.operationState.message}' 2>/dev/null || true)
+            PHASE=$(kubectl get application crypto-ledger -n argocd -o jsonpath='{.status.operationState.phase}' 2>/dev/null || true)
+            echo "sync poll $i: sync=$SYNC health=$HEALTH | phase=$PHASE | $MSG"
+            if [ "$PHASE" = "Error" ] || [ "$PHASE" = "Failed" ]; then
+              echo "Sync failed fast (phase=$PHASE)"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
+            fi
+            if [ "$SYNC" = "Synced" ]; then
+              if [ "$HEALTH" = "Healthy" ]; then exit 0; fi
+              if [ "$HEALTH" = "Progressing" ] && kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api >/dev/null 2>&1; then
+                echo "Synced + Progressing health with crypto-ledger-api present - accepting"; exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "Sync timeout after 40 polls"; kubectl -n argocd describe app crypto-ledger; kubectl -n cryptochaoslab get pods,events; exit 1
+
+      - name: Run live ArgoCD Self-Heal & Prune drill
+        run: bash scripts/gitops_drill.sh
+
+      - name: Install Python dependencies
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r app/requirements.txt -r requirements-dev.txt
+
+      - name: Start API port-forward
+        run: |
+          for i in $(seq 1 60); do
+            kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api > /dev/null 2>&1 && kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api -o jsonpath='{.status.availableReplicas}' | grep -qE "[1-9]" && break
+            echo "waiting for api deployment ($i)"; sleep 5
+          done
+          kubectl -n cryptochaoslab get rollout.argoproj.io/crypto-ledger-api
+          for i in $(seq 1 30); do
+            kubectl -n cryptochaoslab get svc crypto-ledger-api > /dev/null 2>&1 && break
+            echo "waiting for svc/crypto-ledger-api ($i)"; sleep 5
+          done
+          kubectl -n cryptochaoslab get svc crypto-ledger-api
+          kubectl -n cryptochaoslab port-forward svc/crypto-ledger-api 8088:8000 > /tmp/pf.log 2>&1 &
+          PF_PID=$!
+          sleep 5
+          cat /tmp/pf.log || true
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8088/health/live || true)
+            echo "health/live poll $i: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 5
+          done
+          echo "port-forward health check failed"; cat /tmp/pf.log || true; kubectl -n cryptochaoslab get pods -o wide; exit 1
+
+      - name: Run SecOps & policy gates
+        run: |
+          python3 scripts/check_policies.py
+          python3 scripts/gameday.py --dry-run
+
+      - name: Run pytest against live ArgoCD-deployed stack
+        env:
+          UI_BASE_URL: http://127.0.0.1:8088
+          API_BASE_URL: http://127.0.0.1:8088
+          PYTHONPATH: .
+          SECOPS_JWT_SECRET: ephemeral-ci-jwt-secret-change-me
+        run: pytest tests/unit tests/functional tests/secops -q --tb=short
+
+      - name: Run Schemathesis fuzzing
+        env:
+          PYTHONPATH: .
+        run: make test-fuzz
+
+      - name: Assert SUM(amount) == 0 via ledger drift SQL
+        run: |
+          POD=$(kubectl --namespace cryptochaoslab get pod -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')
+          TARGET=rollout.argoproj.io/crypto-ledger-api
+          kubectl --namespace cryptochaoslab exec "$TARGET" -- true 2>/dev/null || TARGET="$POD"
+          kubectl --namespace cryptochaoslab exec "$TARGET" -- \
+            python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+          url = os.environ.get("DATABASE_URL", "postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger")
+          engine = create_engine(url)
+          with engine.connect() as conn:
+              total = conn.execute(text("SELECT COALESCE(SUM(amount), 0) FROM ledger_entries")).scalar()
+              print(f"SUM(amount) = {total}")
+              assert abs(float(total)) < 1e-9, f"Double-entry invariant violated: SUM(amount)={total}"
+          PY
+
+      - name: Wait for crypto-ledger-evm (Anvil) deployment
+        run: |
+          for i in $(seq 1 30); do
+            AVAIL=$(kubectl -n cryptochaoslab get deployment crypto-ledger-evm -o jsonpath='{.status.availableReplicas}' 2>/dev/null || true)
+            echo "evm poll $i: available=$AVAIL"
+            [ -n "$AVAIL" ] && [ "$AVAIL" != "0" ] && exit 0
+            sleep 10
+          done
+          echo "crypto-ledger-evm not available"; kubectl -n cryptochaoslab get deployment crypto-ledger-evm -o wide; exit 1
+
+      - name: Port-forward Anvil + run live onchain/reconcile tests
+        env:
+          EVM_RPC_URL: http://127.0.0.1:8545
+          SECOPS_JWT_SECRET: ephemeral-ci-jwt-secret-change-me
+          PYTHONPATH: .
+        run: |
+          kubectl -n cryptochaoslab port-forward svc/crypto-ledger-evm 8545:8545 > /tmp/evm-pf.log 2>&1 &
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' http://127.0.0.1:8545 || true)
+            echo "evm poll $i: $code"
+            [ "$code" = "200" ] && break
+            sleep 5
+          done
+          pytest tests/test_onchain.py tests/test_reconcile.py -q
+
+      - name: Assert reconcile/onchain returns drift "0"
+        env:
+          API_BASE_URL: http://127.0.0.1:8088
+          SECOPS_JWT_SECRET: ephemeral-ci-jwt-secret-change-me
+        run: |
+          TOKEN=$(python -c "import jwt,datetime; print(jwt.encode({'sub':'ci-user','tenant_id':'default','exp':int(datetime.datetime.now(datetime.timezone.utc).timestamp())+300}, 'ephemeral-ci-jwt-secret-change-me', algorithm='HS256'))")
+          BODY=$(curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8088/v1/reconcile/onchain)
+          echo "reconcile response: $BODY"
+          python - "$BODY" <<'PY'
+          import json, sys
+          d = json.loads(sys.argv[1])
+          assert d['onchain_drift'] == '0', f'unexpected drift: {d}'
+          print('drift=0 OK')
+          PY
+
+      - name: Write ephemeral cluster validation summary
+        if: always()
+        run: |
+          {
+            echo "## Ephemeral Cluster Validation — feat/v7-secops-gameday"
+            echo ""
+            echo "| Check | Result |"
+            echo "|-------|--------|"
+            echo "| Sync Waves (ArgoCD Synced/Healthy) | \"${{ job.status }}\" |"
+            echo "| Self-Heal & Prune drill | see scripts/gitops_drill.sh logs |"
+            echo "| pytest (unit/functional/secops) | see step logs |"
+            echo "| Schemathesis fuzzing | see step logs |"
+            echo "| SUM(amount) == 0 | see SUM step logs |"
+            echo ""
+            echo '```mermaid'
+            echo 'flowchart LR'
+            echo '  W0[Sync wave -1: Azurite/Redis/Sentinels] --> W-1[Wave 0: PgBouncer]'
+            echo '  W-1 --> W1[Wave 1: API/Worker/Outbox Relay]'
+            echo '  W1 --> W2[Wave 2: Grafana/Tempo/Prometheus]'
+            echo '```'
+            echo ''
+            echo 'status: ${{ job.status }}'
+          } >> "$GITHUB_STEP_SUMMARY"

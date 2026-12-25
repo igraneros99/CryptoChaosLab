@@ -1,0 +1,110 @@
+name: GameDay Live
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: gameday-live-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CLUSTER_NAME: gameday-live
+  NAMESPACE: cryptochaoslab
+  JWT_SECRET: ephemeral-gameday-live-secret-change-me
+
+jobs:
+  gameday-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up kind
+        uses: helm/kind-action@0025e74a8c7512023d06dc019c617aa3cf561fde # v1.10.0
+        with:
+          cluster_name: ${{ env.CLUSTER_NAME }}
+          wait: 120s
+
+      - name: Build and load api/worker images
+        run: |
+          docker build --target api -t cryptochaoslab/api:v8.0.0 -f app/Dockerfile .
+          docker build --target worker -t cryptochaoslab/worker:v8.0.0 -f app/Dockerfile .
+          kind load docker-image cryptochaoslab/api:v8.0.0 --name ${{ env.CLUSTER_NAME }}
+          kind load docker-image cryptochaoslab/worker:v8.0.0 --name ${{ env.CLUSTER_NAME }}
+
+      - name: Create app secret
+        run: |
+          kubectl create namespace ${{ env.NAMESPACE }} --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n ${{ env.NAMESPACE }} create secret generic crypto-ledger-crypto-ledger-app \
+            --from-literal=azure-storage-account-key=devstoreaccount1 \
+            --from-literal=database-url=postgresql://ledger:ledger@crypto-ledger-pgbouncer:5432/ledger \
+            --from-literal=grafana-admin-password=admin \
+            --from-literal=jwt-secret=${{ env.JWT_SECRET }} \
+            --from-literal=postgres-password=ledger \
+            --from-literal=redis-password=redis \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Install Argo Rollouts controller
+        run: |
+          kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=180s
+
+      - name: Install crypto-ledger via Helm
+        run: |
+          helm install crypto-ledger charts/crypto-ledger \
+            --namespace ${{ env.NAMESPACE }} \
+            --set sealedSecret.enabled=false \
+            --set keda.enabled=false \
+            --set image.tag=v8.0.0 \
+            --set image.pullPolicy=Never
+
+      - name: Run live GameDay
+        env:
+          API_BASE_URL: http://127.0.0.1:8088
+          SECOPS_JWT_SECRET: ${{ env.JWT_SECRET }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+          DATABASE_URL: postgresql://ledger:ledger@127.0.0.1:5432/ledger
+        run: |
+          pip install -r app/requirements.txt -r requirements-dev.txt
+
+          echo "Waiting for rollout/crypto-ledger-api to become Healthy..."
+          kubectl -n ${{ env.NAMESPACE }} wait --for=condition=Healthy rollout/crypto-ledger-api --timeout=300s
+
+          kubectl port-forward svc/crypto-ledger-api 8088:8000 -n ${{ env.NAMESPACE }} > /tmp/pf-api.log 2>&1 &
+          PF_API=$!
+          kubectl port-forward svc/crypto-ledger-postgres 5432:5432 -n ${{ env.NAMESPACE }} > /tmp/pf-pg.log 2>&1 &
+          PF_PG=$!
+          trap 'kill $PF_API $PF_PG 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8088/health/live >/dev/null 2>&1; then
+              echo "API port-forward ready on attempt $i"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "API port-forward failed:"
+              cat /tmp/pf-api.log || true
+              exit 1
+            fi
+            sleep 2
+          done
+
+          timeout 300 python3 -u scripts/gameday.py
+
+      - name: Upload scorecard
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gameday-scorecard
+          path: chaos/out/gameday_scorecard.json
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl -n ${{ env.NAMESPACE }} get pods -o wide || true
+          kubectl -n ${{ env.NAMESPACE }} describe rollout crypto-ledger-api | tail -40 || true
+
+      - name: Cleanup
+        if: always()
+        run: kind delete cluster --name ${{ env.CLUSTER_NAME }} || true

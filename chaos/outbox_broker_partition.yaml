@@ -1,0 +1,41 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: outbox-redis-partition
+  namespace: cryptochaoslab
+spec:
+  action: partition
+  mode: all
+  selector:
+    labelSelectors:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/component: worker
+  target:
+    selector:
+      labelSelectors:
+        app.kubernetes.io/name: crypto-ledger
+        app.kubernetes.io/component: redis-master
+    mode: all
+  direction: to
+  duration: 60s
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: outbox-azurite-partition
+  namespace: cryptochaoslab
+spec:
+  action: partition
+  mode: all
+  selector:
+    labelSelectors:
+      app.kubernetes.io/name: crypto-ledger
+      app.kubernetes.io/component: worker
+  target:
+    selector:
+      labelSelectors:
+        app.kubernetes.io/name: crypto-ledger
+        app.kubernetes.io/component: azurite
+    mode: one
+  direction: to
+  duration: 60s
